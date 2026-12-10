@@ -157,9 +157,67 @@
         onFinalDragUpdate(e.detail.items);
     }
 
-    function handleCardsFinalize(listIndex, newCardsData)
+    /**
+     * Reconciles the post-drag visible cards (`visibleCardsAfterDrag`) back into the list's full unfiltered card array.
+     * When filters are active, overwriting `lists[listIndex].cards` directly with `visibleCardsAfterDrag` would permanently
+     * delete all filtered-out cards. Using `visibleCardIdsBeforeDrag`, hidden cards stay in place, only dragged-out
+     * visible cards are removed, reordered visible cards update in place, and incoming cards are anchored next to
+     * their visible neighbors.
+     */
+    function handleCardsFinalize(listIndex: number, visibleCardsAfterDrag: Card[], visibleCardIdsBeforeDrag: Set<string>)
     {
-        lists[listIndex].cards = newCardsData;
+        const allCards = lists[listIndex].cards; // Full unfiltered list before this drop
+        const allCardIds = new Set(allCards.map(card => card.id));
+        const visibleCardIdsAfterDrag = new Set(visibleCardsAfterDrag.map(card => card.id));
+        // Cards that already belonged to this list and are still in it, in their new post-drag order
+        const stayedVisibleCards = visibleCardsAfterDrag.filter(card => allCardIds.has(card.id));
+
+        // Pass 1: Rebuild the list from `allCards`, handling hidden, stayed, and dragged-out cards
+        let stayedIndex = 0;
+        const merged: Card[] = [];
+        for (const card of allCards)
+        {
+            if (!visibleCardIdsBeforeDrag.has(card.id) && !visibleCardIdsAfterDrag.has(card.id))
+            {
+                // This card was filtered out (hidden) during the drag, so keep it untouched in its original slot
+                merged.push(card);
+            }
+            else if (visibleCardIdsAfterDrag.has(card.id) && stayedIndex < stayedVisibleCards.length)
+            {
+                // This slot held a visible card that stayed in the list; fill it with the next stayed card in its new order
+                merged.push(stayedVisibleCards[stayedIndex++]);
+            }
+            // Otherwise, the card was visible before the drag (`visibleCardIdsBeforeDrag`) and is no longer in
+            // `visibleCardsAfterDrag` - meaning the user dragged it out into another list, so we omit it.
+        }
+
+        // Pass 2: Insert any cards newly dragged in from another list right next to their visible neighbors
+        for (let i = 0; i < visibleCardsAfterDrag.length; i++)
+        {
+            const card = visibleCardsAfterDrag[i];
+            if (allCardIds.has(card.id)) continue; // Already placed during Pass 1
+
+            // Pick a visible neighbor already in `merged` to anchor this new card next to:
+            // - If dropped after another visible card (`i > 0`), anchor to the card right before it.
+            // - If dropped at the very top (`i === 0`), anchor to the first existing visible card after it.
+            const anchor = i > 0
+                ? visibleCardsAfterDrag[i - 1]
+                : visibleCardsAfterDrag.slice(1).find(otherCard => allCardIds.has(otherCard.id));
+            const anchorIndex = anchor ? merged.findIndex(mergedCard => mergedCard.id === anchor.id) : -1;
+
+            if (anchorIndex !== -1)
+            {
+                // Insert right after the preceding card (`anchorIndex + 1`), or right before the following card (`anchorIndex`)
+                merged.splice(i > 0 ? anchorIndex + 1 : anchorIndex, 0, card);
+            }
+            else
+            {
+                // No visible anchor exists (e.g. the list only contained hidden cards), so append at the end
+                merged.push(card);
+            }
+        }
+
+        lists[listIndex].cards = merged;
         onFinalDragUpdate([...lists]);
     }
 
@@ -215,7 +273,7 @@
                 {#key cardFilters}
                     <List
                         cards={filterCards(list.cards)}
-                        onDrop={(newCardsData) => handleCardsFinalize(listIndex, newCardsData)}
+                        onDrop={(visibleCardsAfterDrag, visibleCardIdsBeforeDrag) => handleCardsFinalize(listIndex, visibleCardsAfterDrag, visibleCardIdsBeforeDrag)}
                         dragDisabled={dragDisabled}
                         setDragDisabled={setDragDisabled}
                         inTransitionDelay={listIndex < initialAmountOfLists ? listIndex : 0}

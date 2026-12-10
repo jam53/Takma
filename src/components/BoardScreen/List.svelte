@@ -15,7 +15,7 @@
 
     interface Props {
         cards: CardInterface[];
-        onDrop: Event;
+        onDrop: (visibleCardsAfterDrag: CardInterface[], visibleCardIdsBeforeDrag: Set<string>) => void;
         dragDisabled: boolean;
         setDragDisabled: Function;
         inTransitionDelay: number;
@@ -34,6 +34,12 @@
         lists = $bindable(),
         showLabelsText = $bindable(),
     }: Props = $props();
+
+    // Keep a local copy for svelte-dnd-action drag previews (`onconsider`) instead of mutating the `cards` prop.
+    // When board filters are active, `cards` only contains the filtered subset, so `onfinalize` needs the untouched
+    // pre-drag `cards` prop to tell which cards were filtered out vs. dragged out - otherwise filtered-out cards
+    // would be overwritten and permanently deleted from the list when dropping a card.
+    let displayedCards: CardInterface[] = $derived(cards);
 
 
     $effect(() =>
@@ -66,13 +72,14 @@
 
     function handleDndConsiderCards(e)
     {
-        cards = e.detail.items;
+        displayedCards = e.detail.items;
     }
 
     function handleDndFinalizeCards(e)
     {
         info("Dragged card from/to list:" + list.id);
-        onDrop(e.detail.items);
+        displayedCards = e.detail.items;
+        onDrop(e.detail.items, new Set(cards.map(card => card.id)));
     }
 
     function handleDraggedElement(draggedElement, data, index) {
@@ -167,21 +174,21 @@
     {#key searchBarValue.value}
         {#if searchBarValue.value !== "" || cardFilters.labelIds.length > 0 || cardFilters.dueDate !== Number.MAX_SAFE_INTEGER || cardFilters.complete || cardFilters.incomplete}
             <span class="amountOfCardsMatchedFilter">
-                {cards.filter(card => !shouldCardBeHidden(card)).length + " " + (cards.filter(card => !shouldCardBeHidden(card)).length === 1 ? I18n.t("cardMatchedFilters") : I18n.t("cardsMatchedFilters"))}
+                {displayedCards.filter(card => !shouldCardBeHidden(card)).length + " " + (displayedCards.filter(card => !shouldCardBeHidden(card)).length === 1 ? I18n.t("cardMatchedFilters") : I18n.t("cardsMatchedFilters"))}
             </span>
         {/if}
     {/key}
     <div class="outerWrapper" bind:this={outerWrapperElement} onscroll={applyOverFlowedStyleClasses}>
 <!--This outerWrapper has `overflow:auto` allowing us to scroll. Whilst this cardsHolder has `overflow:visible` which makes it so the box-shadow doesn't appear cut off when hovering over a card-->
-        <div class="cardsHolder" use:dndzone={{items: cards, type:"card", dropTargetStyle: {}, dragDisabled: dragDisabled, zoneTabIndex: -1, transformDraggedElement: handleDraggedElement}} onconsider={handleDndConsiderCards} onfinalize={handleDndFinalizeCards} onscroll={() => setDragDisabled(true)}>
-            {#each cards as card (card.id)}
+        <div class="cardsHolder" use:dndzone={{items: displayedCards, type:"card", dropTargetStyle: {}, dragDisabled: dragDisabled, zoneTabIndex: -1, transformDraggedElement: handleDraggedElement}} onconsider={handleDndConsiderCards} onfinalize={handleDndFinalizeCards} onscroll={() => setDragDisabled(true)}>
+            {#each displayedCards as card (card.id)}
                 <div class="card" animate:flip="{{duration: 500}}">
                     {#if !shouldCardBeHidden(card)}
                         <Card {card} bind:list bind:showLabelsText/>
                     {/if}
                 </div>
             {/each}
-            {#if cards.length === 0}
+            {#if displayedCards.length === 0}
                 <div class="emptyCard" onmouseenter={() => setDragDisabled(true)}>
                     {I18n.t("dropCardHere")}
                 </div>
