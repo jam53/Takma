@@ -168,6 +168,8 @@
     }
 
     function getCalendarOptions() {
+        const hourCycle = SaveLoadManager.getData().use24HourFormat ? "h23" : "h12";
+
         return {
             view: 'timeGridWeek',
             locale: SaveLoadManager.getData().displayLanguage,
@@ -177,7 +179,9 @@
             scrollTime: new Date().toTimeString().split(' ')[0], // Scrolls to the current time in the calendar view
             nowIndicator: true,
             displayEventEnd: false,
-            firstDay: 1,
+            firstDay: SaveLoadManager.getData().firstDayOfWeek,
+            slotLabelFormat: { hour: 'numeric', minute: '2-digit', hourCycle },
+            eventTimeFormat: { hour: 'numeric', minute: '2-digit', hourCycle },
             views: {
                 timeGridWeek: {
                     titleFormat: { year: 'numeric', month: 'long', day: 'numeric' },
@@ -214,7 +218,7 @@
                     const realDate = new Date(info.event.extendedProps.dueDate);
                     const timeString = realDate.toLocaleTimeString(
                         SaveLoadManager.getData().displayLanguage,
-                        { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
+                        { hour: "2-digit", minute: "2-digit", hourCycle }
                     );
                     titleElement.title = `${timeString} - ${info.event.title}`;
                 }
@@ -338,7 +342,7 @@
                             </h4>
                             <hr>
                             <span>
-                                {(new Date(parseInt(dueDateItem.dueDate))).toLocaleString(SaveLoadManager.getData().displayLanguage, dueDateItem.dueDateIsAllDayEvent ? {dateStyle: "full"} : {dateStyle: "full", timeStyle: "short", hourCycle: 'h23'})}
+                                {(new Date(parseInt(dueDateItem.dueDate))).toLocaleString(SaveLoadManager.getData().displayLanguage, dueDateItem.dueDateIsAllDayEvent ? {dateStyle: "full"} : {dateStyle: "full", timeStyle: "short", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12"})}
                             </span>
                         </div>
                     {/each}

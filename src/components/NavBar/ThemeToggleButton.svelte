@@ -16,6 +16,15 @@
         SaveLoadManager.getData().darkTheme = darkTheme;
     }
 
+    // Keep the navbar toggle synced if the theme is changed from the Settings modal
+    $effect(() => {
+        const observer = new MutationObserver(() => {
+            darkTheme = document.documentElement.getAttribute("data-theme") !== "light";
+        });
+        observer.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+        return () => observer.disconnect();
+    });
+
 </script>
 
 {#if isSaveLocationSet.value}

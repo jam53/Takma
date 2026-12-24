@@ -314,7 +314,7 @@ export function openReadOnlyWindow(card: Card)
                         SaveLoadManager.getData().displayLanguage,
                         card.dueDateIsAllDayEvent
                             ? { dateStyle: "full" }
-                            : { dateStyle: "full", timeStyle: "short", hourCycle: 'h23' }
+                            : { dateStyle: "full", timeStyle: "short", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12" }
                     ),
                 completedMessage: I18n.t("completed"),
                 checklistMessage: I18n.t("checklist"),

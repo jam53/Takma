@@ -1,5 +1,5 @@
 import {SaveLoadManager} from "./SaveLoadManager";
-import type {Board, Card, Label, List, ShowConfirmationPreferences, SortBoardsFunctionName, WindowState} from "../Board";
+import type {Board, Card, Checklist, Label, List, ShowConfirmationPreferences, SortBoardsFunctionName, TodoItem, WindowState} from "../Board";
 import {remove} from "@tauri-apps/plugin-fs";
 import {saveAbsoluteFilePathToSaveDirectory} from "../TakmaDataFolderIO";
 import {join} from "@tauri-apps/api/path";
@@ -39,6 +39,16 @@ export class TakmaData
         deleteAttachment: true,
         deleteCoverImage: true,
     }; // Tracks user preference to show or hide specific confirmation popups. `true` (default) means show the popup. `false` means the user has opted out e.g. when the user checked "Don't show this again"
+    private _accentColor: string = ""; // Custom accent color hex string; empty string uses the default theme accent color
+    private _firstDayOfWeek: number = 1; // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+    private _use24HourFormat: boolean = true; // true = 24-hour clock (23:XX), false = 12-hour clock (AM/PM)
+    private _showDueDateTimeOnCards: boolean = true; // Whether card previews on the board screen display the time alongside the due date
+    private _listWidth: number = 17.25; // Width of lists on the board screen in rem
+    private _listFontSize: number = 100; // Font size scaling of lists on the board screen in percent
+    private _deletedActivityTimestamps: number[] = []; // Creation timestamps of deleted boards, lists, cards, and checklists so historical activity charts remain accurate after deletions
+    private _deletedChecklistsCount: number = 0; // Total checklists removed via checklist, card, list, or board deletion
+    private _deletedTodosCount: number = 0; // Total checklist todo items removed via deletion
+    private _deletedWordsWritten: number = 0; // Words written in boards, lists, cards, checklists, and todos that were later deleted
     private _boards: Board[] = []; //The boards the user has, empty or no boards by default
     //endregion
 
@@ -104,11 +114,229 @@ export class TakmaData
     }
 
     /**
+     * Returns the total amount of boards created by the user in Takma
+     */
+    get totalBoardsCreated(): number
+    {
+        return this._totalBoardsCreated;
+    }
+
+    /**
+     * Returns the total amount of lists created by the user in Takma
+     */
+    get totalListsCreated(): number
+    {
+        return this._totalListsCreated;
+    }
+
+    /**
      * Returns the total amount of cards created by the user in Takma
      */
     get totalCardsCreated(): number
     {
         return this._totalCardsCreated;
+    }
+
+    get accentColor(): string
+    {
+        return this._accentColor;
+    }
+
+    set accentColor(value: string)
+    {
+        debug("Set accent color to: " + value);
+        this._accentColor = value;
+        this.applyAppearanceSettings();
+        SaveLoadManager.saveToDisk();
+    }
+
+    get firstDayOfWeek(): number
+    {
+        return this._firstDayOfWeek;
+    }
+
+    set firstDayOfWeek(value: number)
+    {
+        debug("Set first day of week to: " + value);
+        this._firstDayOfWeek = value;
+        SaveLoadManager.saveToDisk();
+    }
+
+    get use24HourFormat(): boolean
+    {
+        return this._use24HourFormat;
+    }
+
+    set use24HourFormat(value: boolean)
+    {
+        debug("Set 24-hour format preference to: " + value);
+        this._use24HourFormat = value;
+        SaveLoadManager.saveToDisk();
+    }
+
+    get showDueDateTimeOnCards(): boolean
+    {
+        return this._showDueDateTimeOnCards;
+    }
+
+    set showDueDateTimeOnCards(value: boolean)
+    {
+        debug("Set show due date time on cards preference to: " + value);
+        this._showDueDateTimeOnCards = value;
+        SaveLoadManager.saveToDisk();
+    }
+
+    get listWidth(): number
+    {
+        return this._listWidth;
+    }
+
+    set listWidth(value: number)
+    {
+        debug("Set list width to: " + value);
+        this._listWidth = value;
+        this.applyAppearanceSettings();
+        SaveLoadManager.saveToDisk();
+    }
+
+    get listFontSize(): number
+    {
+        return this._listFontSize;
+    }
+
+    set listFontSize(value: number)
+    {
+        debug("Set list font size to: " + value);
+        this._listFontSize = value;
+        this.applyAppearanceSettings();
+        SaveLoadManager.saveToDisk();
+    }
+
+    /**
+     * Applies user appearance preferences (custom accent color, list width, and list font size) as CSS custom properties.
+     */
+    public applyAppearanceSettings(): void
+    {
+        const rootStyle = document.documentElement.style;
+
+        if (this._accentColor)
+        {
+            rootStyle.setProperty("--accent", this._accentColor);
+            rootStyle.setProperty("--accent-button-hover", `color-mix(in srgb, ${this._accentColor} 80%, black)`);
+        }
+        else
+        {
+            rootStyle.removeProperty("--accent");
+            rootStyle.removeProperty("--accent-button-hover");
+        }
+
+        rootStyle.setProperty("--list-width", `${this._listWidth}rem`);
+        rootStyle.setProperty("--list-font-size", `${this._listFontSize}%`);
+    }
+
+    get deletedActivityTimestamps(): number[]
+    {
+        return this._deletedActivityTimestamps;
+    }
+
+    get deletedChecklistsCount(): number
+    {
+        return this._deletedChecklistsCount;
+    }
+
+    get deletedTodosCount(): number
+    {
+        return this._deletedTodosCount;
+    }
+
+    get deletedWordsWritten(): number
+    {
+        return this._deletedWordsWritten;
+    }
+
+    /**
+     * Counts human-readable words in a markdown string, stripping markdown/HTML formatting syntax.
+     */
+    public static countWords(markdown: string): number
+    {
+        if (!markdown) return 0;
+        const plain = markdown
+            .replace(/!\[[^\]]*]\([^)]*\)/g, " ")
+            .replace(/\[([^\]]*)]\([^)]*\)/g, "$1")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/[#*_`~>-]/g, " ")
+            .trim();
+        if (!plain) return 0;
+        return plain.split(/\s+/).filter(Boolean).length;
+    }
+
+    private pushDeletedTimestamp(ts: unknown): void
+    {
+        if (typeof ts === "number" && Number.isFinite(ts) && ts >= 946684800000)
+        {
+            this._deletedActivityTimestamps.push(ts);
+        }
+    }
+
+    private accumulateDeletedChecklistStats(checklist: Checklist): void
+    {
+        this.pushDeletedTimestamp(checklist.creationDate);
+        this._deletedChecklistsCount++;
+        this._deletedWordsWritten += TakmaData.countWords(checklist.title);
+        for (const todo of checklist.todos ?? [])
+        {
+            this._deletedTodosCount++;
+            this._deletedWordsWritten += TakmaData.countWords(todo.content);
+        }
+    }
+
+    private accumulateDeletedCardStats(card: Card): void
+    {
+        this.pushDeletedTimestamp(card.creationDate);
+        this._deletedWordsWritten += TakmaData.countWords(card.title) + TakmaData.countWords(card.description);
+        for (const checklist of card.checklists ?? [])
+        {
+            this.accumulateDeletedChecklistStats(checklist);
+        }
+    }
+
+    private accumulateDeletedListStats(list: List): void
+    {
+        this.pushDeletedTimestamp(list.creationDate);
+        this._deletedWordsWritten += TakmaData.countWords(list.title);
+        for (const card of list.cards ?? [])
+        {
+            this.accumulateDeletedCardStats(card);
+        }
+    }
+
+    private accumulateDeletedBoardStats(board: Board): void
+    {
+        this.pushDeletedTimestamp(board.creationDate);
+        this._deletedWordsWritten += TakmaData.countWords(board.title);
+        for (const list of board.lists ?? [])
+        {
+            this.accumulateDeletedListStats(list);
+        }
+    }
+
+    /**
+     * Records stats for a single deleted todo item before it is removed from a checklist.
+     */
+    public recordDeletedTodo(todo: TodoItem): void
+    {
+        this._deletedTodosCount++;
+        this._deletedWordsWritten += TakmaData.countWords(todo.content);
+        SaveLoadManager.saveToDisk();
+    }
+
+    /**
+     * Records stats for a deleted checklist (and its todos) before it is removed from a card.
+     */
+    public recordDeletedChecklist(checklist: Checklist): void
+    {
+        this.accumulateDeletedChecklistStats(checklist);
+        SaveLoadManager.saveToDisk();
     }
 
     /**
@@ -294,6 +522,11 @@ export class TakmaData
     public async deleteBoard(id: string): Promise<void>
     {
         debug("Delete board:" + id);
+        const boardToDelete = this._boards.find(board => board.id === id);
+        if (boardToDelete)
+        {
+            this.accumulateDeletedBoardStats(boardToDelete);
+        }
         this._boards = this.boards.filter(board => board.id != id);
         SaveLoadManager.saveToDisk();
 
@@ -448,6 +681,10 @@ export class TakmaData
         const listIndexToDelete = this._boards[indexOfBoard].lists.findIndex(list => list.id === listId);
 
         let deletedList = this._boards[indexOfBoard].lists.splice(listIndexToDelete, 1);
+        if (deletedList[0])
+        {
+            this.accumulateDeletedListStats(deletedList[0]);
+        }
 
         SaveLoadManager.saveToDisk();
 
@@ -499,6 +736,10 @@ export class TakmaData
         }
 
         const deletedCard: Card = this._boards[indexOfBoard].lists[indexOfList].cards.splice(indexOfCardToDelete, 1)[0];
+        if (deletedCard)
+        {
+            this.accumulateDeletedCardStats(deletedCard);
+        }
 
         SaveLoadManager.saveToDisk();
 

@@ -84,7 +84,7 @@
         padding: 0.75em 0.5em;
         transition: 0.4s;
         color: var(--main-text);
-        width: 16em;
+        width: calc(var(--list-width, 17.25rem) - 1.25rem);
         border: 1px solid rgba(var(--background-color-rgb-values), 0.4);
         display: flex;
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.25);

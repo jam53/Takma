@@ -23,9 +23,10 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
         clickEvent: MouseEvent;
         logMessage: string;
         menuItems: MenuItem[];
+        onClose?: () => void;
     }
 
-    let { clickEvent, logMessage, menuItems }: Props = $props();
+    let { clickEvent, logMessage, menuItems, onClose }: Props = $props();
 
     interface MenuItem {
         name: string;
@@ -35,6 +36,7 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
         // Item is visible by default unless this function is provided and returns `false`.
         isVisibleFunction?: () => boolean;
         svg?: string;
+        selected?: boolean;
     }
 
     // pos is cursor position when right click occur
@@ -74,7 +76,9 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
     {
         // To make context menu disappear when
         // mouse is clicked outside context menu
+        if (!showMenu) return;
         showMenu = false;
+        onClose?.();
     }
 
     /**
@@ -123,9 +127,12 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
                         <hr>
                     {:else if item.isVisibleFunction === undefined || (item.isVisibleFunction && item.isVisibleFunction())}
                         <li>
-                            <button onclick={item.onClick}>
+                            <button class:selected={item.selected} onclick={item.onClick}>
                                 {@html item.svg}
-                                {item.displayText}
+                                <span class="menuItemText">{item.displayText}</span>
+                                {#if item.selected}
+                                    <svg class="menuItemCheck" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd"/></svg>
+                                {/if}
                             </button>
                         </li>
                     {/if}
@@ -183,6 +190,23 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
         border-radius: 5px;
         background-color: rgba(var(--background-color-rgb-values), 0.8);
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.25);
+    }
+
+    ul li button.selected {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    .menuItemText {
+        flex: 1;
+    }
+
+    .menuItemCheck {
+        width: 1em;
+        height: 1em;
+        flex-shrink: 0;
+        margin-left: 0.5em;
+        color: var(--accent);
     }
 
     hr {

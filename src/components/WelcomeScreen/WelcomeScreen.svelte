@@ -34,7 +34,17 @@
     });
     $effect(() => {
         debouncedSaveBoards($state.snapshot(boards.sort(sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName))));
-    })
+    });
+
+    // Re-sort live whenever the board sort order is changed (e.g. from the navbar or Settings)
+    $effect(() => {
+        const handleSortOrderChanged = () => {
+            const sortFn = sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName);
+            boards = [...SaveLoadManager.getData().boards].sort(sortFn);
+        };
+        window.addEventListener("takma-board-sort-changed", handleSortOrderChanged);
+        return () => window.removeEventListener("takma-board-sort-changed", handleSortOrderChanged);
+    });
 
     onMount(async () =>
     {

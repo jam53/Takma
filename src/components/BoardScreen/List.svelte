@@ -132,7 +132,7 @@
             5.25em        - the amount of space we want at the bottom, so some sort of a "padding"
             ${...}       - height of the list title
          */
-        titleHolderElement && outerWrapperElement && (outerWrapperElement.style.maxHeight = `calc(100vh - 4px - 30px - 2em - (2 * 8px) - (2 * 0.5em) - (2 * 1px) - 5.25em - ${titleHolderElement.clientHeight}px)`);
+        titleHolderElement && outerWrapperElement && (outerWrapperElement.style.maxHeight = `calc(100vh - 4px - 30px - 2rem - (2 * 8px) - (2 * 0.5rem) - (2 * 1px) - 5.25rem - ${titleHolderElement.clientHeight}px)`);
 
         applyOverFlowedStyleClasses();
     });
@@ -208,7 +208,8 @@
         padding: 0;
         transition: 0.4s;
         color: var(--main-text);
-        width: 17.25em;
+        width: var(--list-width, 17.25rem);
+        font-size: var(--list-font-size, 100%);
         border: 1px solid rgba(var(--background-color-rgb-values), 0.4);
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.25);
         cursor: pointer;

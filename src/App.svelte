@@ -254,6 +254,7 @@
         else
         {
             await SaveLoadManager.loadSaveFileFromDisk();
+            SaveLoadManager.getData().applyAppearanceSettings();
             return true;
         }
     }

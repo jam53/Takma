@@ -5,6 +5,7 @@
     import {I18n} from "../../scripts/I18n/I18n";
     import {info} from "@tauri-apps/plugin-log";
     import {selectedCardId} from "../../scripts/Stores.svelte";
+    import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import type {DateChange} from "svelty-picker/dist/types/internal";
 
     interface Props {
@@ -134,7 +135,7 @@
                 {I18n.t("dueDate")}
             </h3>
             <br>
-            <SveltyPicker todayBtn mode="datetime" clearBtn pickerOnly autocommit={true} weekStart={1} format="t" bind:value={dueDate} i18n={I18n.t("sveltyPicker")} {onDateChange}>
+            <SveltyPicker todayBtn mode="datetime" clearBtn pickerOnly autocommit={true} weekStart={SaveLoadManager.getData().firstDayOfWeek} format="t" bind:value={dueDate} i18n={I18n.t("sveltyPicker")} {onDateChange}>
                 <button
                         class="onlyVisibleWhenInSveltyPickerTimePickerView"
                         onclick={saveAsAllDayEvent}>
