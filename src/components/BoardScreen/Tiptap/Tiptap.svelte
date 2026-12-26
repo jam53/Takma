@@ -968,7 +968,7 @@ ${contentText}
 <!-- Floating Menu -->
 <!-- Shown on empty lines -->
 <div bind:this={floatingMenuElement} class="floating-menu">
-    {#if editor}
+    {#if editor && editable}
         {#if !isHeading}
             <button
                     onclick={() => runCommandAndRemoveSlash(chain => chain.toggleHeading({ level: 1 }))}
@@ -1073,7 +1073,7 @@ ${contentText}
 <!-- Bubble Menu -->
 <!-- Shown on text selection or when within a table -->
 <div bind:this={bubbleMenuElement} class="bubble-menu">
-    {#if editor}
+    {#if editor && editable}
         {#if !isSelectionEmpty}
             <button
                     onclick={() => runCommand(chain => chain.toggleBold())}
@@ -1237,9 +1237,13 @@ ${contentText}
 <style>
     .floating-menu, .bubble-menu {
         /*
-         * Hide the menus by default.
-         * Tiptap will dynamically add `style="visibility: visible; opacity: 1;"` to show them.
+         * Hide the menus by default and keep them out of document flow so they don't reserve
+         * invisible height below the editor before Tiptap positions them.
+         * Tiptap will dynamically add `style="visibility: visible; opacity: 1;"` and `top`/`left` to show them.
          */
+        position: absolute;
+        top: 0;
+        left: 0;
         visibility: hidden;
         opacity: 0;
 
