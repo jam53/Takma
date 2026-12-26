@@ -9,33 +9,40 @@
     interface Props {
         card: Card;
         labels: Label[];
-        cardIsReadOnlyMessage: string;
-        dueDateMessage: string;
-        completedMessage: string;
-        checklistMessage: string;
-        attachmentsMessage: string;
+        cardIsReadOnlyMessage?: string;
+        dueDateMessage?: string;
+        completedMessage?: string;
+        checklistMessage?: string;
+        attachmentsMessage?: string;
+        embedded?: boolean;
     }
 
     let {
         card,
         labels,
-        cardIsReadOnlyMessage,
-        dueDateMessage,
-        completedMessage,
-        checklistMessage,
-        attachmentsMessage,
+        cardIsReadOnlyMessage = "",
+        dueDateMessage = undefined,
+        completedMessage = undefined,
+        checklistMessage = undefined,
+        attachmentsMessage = undefined,
+        embedded = false,
     }: Props = $props();
 
-    window.addEventListener("keydown", e => {
-        if (e.key === "Escape" || (e.ctrlKey && e.key.toLowerCase() === "w") || e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "w")
-        {
-            getCurrentWebviewWindow().close();
-        }
+    $effect(() => {
+        if (embedded) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" || (e.ctrlKey && e.key.toLowerCase() === "w") || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "w"))
+            {
+                getCurrentWebviewWindow().close();
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
     });
 </script>
 
-<div class="container">
-    {#if card.title.trim()}
+<div class="container" class:embedded>
+    {#if !embedded && card.title.trim()}
         <h1 style={`text-decoration: ${card.complete ? "line-through" : "none"}`}>
             {card.title}
         </h1>
@@ -45,22 +52,39 @@
     <div class="labels">
         {#each labels as label}
             <div style="background-color: {label.color}">
-                <span style="color: {label.titleColor}">
-                    {label.title}
+                <span style="color: {label.titleColor ?? '#ffffff'}">
+                    {label.title ?? ""}
                 </span>
             </div>
         {/each}
     </div>
 
-    <div class="cardIsReadOnly">
-        <span>{cardIsReadOnlyMessage}</span>
-    </div>
+    {#if !embedded}
+        <div class="cardIsReadOnly">
+            <span>{cardIsReadOnlyMessage}</span>
+        </div>
+    {/if}
 
-   <DueDateChip dueDate={card.dueDate} complete={card.complete} readOnly={true} dueDateTitle={dueDateMessage} completedTitle={completedMessage}/>
+    <DueDateChip
+        dueDate={card.dueDate}
+        dueDateIsAllDayEvent={card.dueDateIsAllDayEvent}
+        complete={card.complete}
+        focusOnCardDetailsFunction={() => {}}
+        readOnly={true}
+        dueDateTitle={dueDateMessage}
+        completedTitle={completedMessage}
+    />
 
     {#if card.description.trim()}
         <div class="markdown-body">
-            <TipTap cardDescription={card.description} editable={false} />
+            {#key card.id}
+                <TipTap
+                    cardDescription={card.description}
+                    editable={false}
+                    switchToPlainTextEditor={() => {}}
+                    sanitizeMarkdownImageFilePath={(p) => p}
+                />
+            {/key}
         </div>
     {/if}
 
@@ -73,6 +97,11 @@
         padding: 1em;
         background: var(--background-color);
         color: var(--main-text);
+    }
+
+    .container.embedded {
+        padding: 0;
+        background: transparent;
     }
 
     h1 {

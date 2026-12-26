@@ -27,6 +27,7 @@
     function handleFavouriteClick(e: MouseEvent)
     {
         board.favourite = !board.favourite;
+        SaveLoadManager.getData().setBoardFavourite(board.id, board.favourite);
 
         e.preventDefault();
         e.stopPropagation();
@@ -38,6 +39,7 @@
     function handleArchiveClick(e: MouseEvent)
     {
         board.archived = !board.archived;
+        SaveLoadManager.getData().setBoardArchived(board.id, board.archived);
 
         e.preventDefault();
         e.stopPropagation();

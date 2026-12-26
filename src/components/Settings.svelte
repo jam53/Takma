@@ -4,6 +4,7 @@
     import {I18n} from "../scripts/I18n/I18n";
     import {clickOutside} from "../scripts/ClickOutside";
     import {SaveLoadManager} from "../scripts/SaveLoad/SaveLoadManager";
+    import {TakmaData} from "../scripts/SaveLoad/TakmaData";
     import type {ShowConfirmationPreferences, SortBoardsFunctionName} from "../scripts/Board";
     import {getVersion} from "@tauri-apps/api/app";
     import {join} from "@tauri-apps/api/path";
@@ -15,6 +16,7 @@
     import ThemeToggleButton from "./NavBar/ThemeToggleButton.svelte";
     import OrderBoardsMenu from "./NavBar/OrderBoardsMenu.svelte";
     import SettingsStatistics from "./SettingsStatistics.svelte";
+    import RecycleBin from "./RecycleBin.svelte";
 
     let showPopup = $state(true);
     let overlayElement: HTMLElement | null = $state(null);
@@ -38,6 +40,9 @@
     let firstDayOfWeek = $state(data.firstDayOfWeek);
     let use24HourFormat = $state(data.use24HourFormat);
     let showDueDateTimeOnCards = $state(data.showDueDateTimeOnCards);
+    let trashRetentionDays = $state(data.trashRetentionDays);
+    let trashCount = $state(data.trash.length);
+    let trashSizeBytes = $state<number | null>(null);
     let confirmationPrefs = $state<ShowConfirmationPreferences>({...data.showConfirmationPreferences});
 
     let saveDirectoryPath = $state(SaveLoadManager.getSaveDirectoryPath());
@@ -117,6 +122,42 @@
     ];
 
     const languageOptions = languages.map(lang => ({value: lang.code, label: lang.label}));
+
+    const trashRetentionOptions = [
+        {value: "7", label: `7 ${I18n.t("days")}`},
+        {value: "14", label: `14 ${I18n.t("days")}`},
+        {value: "30", label: `30 ${I18n.t("days")}`},
+        {value: "90", label: `90 ${I18n.t("days")}`},
+        {value: "0", label: I18n.t("never")},
+    ];
+
+    async function refreshTrashSummary()
+    {
+        trashCount = data.trash.length;
+        if (trashCount === 0)
+        {
+            trashSizeBytes = 0;
+            return;
+        }
+        const sizes = await data.getTrashSizeBytes();
+        trashSizeBytes = sizes.totalBytes;
+    }
+
+    $effect(() => {
+        void refreshTrashSummary();
+        const syncTrash = () => {
+            void refreshTrashSummary();
+        };
+        window.addEventListener("takma-workspace-changed", syncTrash);
+        return () => window.removeEventListener("takma-workspace-changed", syncTrash);
+    });
+
+    function handleTrashRetentionChange(value: string)
+    {
+        const days = Number(value);
+        trashRetentionDays = days;
+        data.trashRetentionDays = days;
+    }
 
     const listWidthMin = 8;
     const listWidthMax = 50;
@@ -237,9 +278,11 @@
         if (sortMenuOpen || performance.now() - sortMenuClosedAt < 50) return;
 
         sortMenuOpen = true;
+        const triggerRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const anchoredClickEvent = {clientX: triggerRect.left, clientY: triggerRect.bottom + 5} as MouseEvent;
         mount(OrderBoardsMenu, {
             props: {
-                clickEvent: e,
+                clickEvent: anchoredClickEvent,
                 onSortChanged: () => {
                     sortBoardsFunctionName = data.sortBoardsFunctionName;
                 },
@@ -440,7 +483,7 @@
                             <span class="settingLabel">{I18n.t("defaultBoardSortOrder")}</span>
                             <button class="dropdownTrigger" class:open={sortMenuOpen} onclick={openSortBoardsMenu}>
                                 <span class="dropdownTriggerText">{sortBoardLabels[sortBoardsFunctionName]}</span>
-                                <svg class="dropdownChevron" class:rotated={sortMenuOpen} stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><path d="M840.4 300H183.6c-19.7 0-30.7 20.8-18.5 35l328.4 380.8c9.4 10.9 27.5 10.9 37 0L858.9 335c12.2-14.2 1.2-35-18.5-35z"></path></svg>
+                                <svg class="dropdownChevron" class:rotated={sortMenuOpen} stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"></path></svg>
                             </button>
                         </div>
 
@@ -457,6 +500,30 @@
                                     {I18n.t("changeSaveLocation")}
                                 </button>
                             </div>
+                        </div>
+
+                        <div class="settingRow">
+                            <div class="settingLabelGroup">
+                                <span class="settingLabel">{I18n.t("recycleBin")}</span>
+                                <span class="settingSubLabel">
+                                    {#if trashCount > 0}
+                                        {I18n.t("itemsInRecycleBin", String(trashCount))}{trashSizeBytes !== null ? ` · ${TakmaData.formatByteSize(trashSizeBytes)}` : ""}
+                                    {:else}
+                                        {I18n.t("recycleBinEmpty")}
+                                    {/if}
+                                </span>
+                            </div>
+                            <button class="secondaryActionButton" onclick={() => {
+                                closePopup();
+                                mount(RecycleBin, {target: document.body, intro: true});
+                            }}>
+                                {I18n.t("openRecycleBin")}
+                            </button>
+                        </div>
+
+                        <div class="settingRow">
+                            <span class="settingLabel">{I18n.t("recycleBinAutoDeleteAfter")}</span>
+                            {@render takmaDropdown("trashRetention", String(trashRetentionDays), trashRetentionOptions, (val) => handleTrashRetentionChange(val))}
                         </div>
                     </section>
 
@@ -851,6 +918,18 @@
     }
 
     .settingLabel {
+        user-select: none;
+    }
+
+    .settingLabelGroup {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15em;
+    }
+
+    .settingSubLabel {
+        font-size: 0.8em;
+        color: var(--unselected-button);
         user-select: none;
     }
 

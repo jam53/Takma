@@ -9,9 +9,8 @@
     import startWelcomeScreenOnBoarding from "../../scripts/Onboarding";
     import {saveAbsoluteFilePathToSaveDirectory} from "../../scripts/TakmaDataFolderIO";
     import {resolveResource} from "@tauri-apps/api/path";
-    import {debug, info} from "@tauri-apps/plugin-log";
+    import {info} from "@tauri-apps/plugin-log";
     import {slide} from "svelte/transition";
-    import {debounce} from "../../scripts/Debounce";
     import {performSearchInText} from "../../scripts/SearchText";
 
     let lazyLoaded = $state(false); //Wordt op true gezet eenmaal er één NewBoardPopup werd aangemaakt, en alle high res images dus geladen zijn. Raadpleeg de uitleg bij deze variabele in NewBoardPopup voor meer informatie
@@ -26,24 +25,20 @@
         ["dontSort", (a, b) => 0]
     ]);
 
-    let boards: Board[] = $state(SaveLoadManager.getData().boards.sort(sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName)));
-    // Automatically saves the boards when any changes are made + ensures they are in the correct order
-    let debouncedSaveBoards = debounce((boardsToSave: Board[]) => {
-        debug("Saving boards");
-        SaveLoadManager.getData().boards = boardsToSave;
-    });
-    $effect(() => {
-        debouncedSaveBoards($state.snapshot(boards.sort(sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName))));
-    });
+    let boards: Board[] = $state([...SaveLoadManager.getData().boards].sort(sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName)));
 
-    // Re-sort live whenever the board sort order is changed (e.g. from the navbar or Settings)
+    // Re-sort / refresh live whenever board sort order changes or workspace data changes from outside (e.g. Recycle bin)
     $effect(() => {
-        const handleSortOrderChanged = () => {
+        const refreshBoardsFromData = () => {
             const sortFn = sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName);
             boards = [...SaveLoadManager.getData().boards].sort(sortFn);
         };
-        window.addEventListener("takma-board-sort-changed", handleSortOrderChanged);
-        return () => window.removeEventListener("takma-board-sort-changed", handleSortOrderChanged);
+        window.addEventListener("takma-board-sort-changed", refreshBoardsFromData);
+        window.addEventListener("takma-workspace-changed", refreshBoardsFromData);
+        return () => {
+            window.removeEventListener("takma-board-sort-changed", refreshBoardsFromData);
+            window.removeEventListener("takma-workspace-changed", refreshBoardsFromData);
+        };
     });
 
     onMount(async () =>
@@ -64,7 +59,8 @@
             easterEggBoard.lists[0].cards[0].description = easterEggBoard.lists[0].cards[0].description.replace("$|01|$", await resolveResource("resources/backgrounds"));
 
 
-            boards.push(easterEggBoard);
+            SaveLoadManager.getData().boards = [...SaveLoadManager.getData().boards, easterEggBoard];
+            boards = [...SaveLoadManager.getData().boards].sort(sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName));
             SaveLoadManager.getData().easterEggBoardAdded = true;
         }
     });

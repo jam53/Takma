@@ -1,9 +1,11 @@
 import {SaveLoadManager} from "./SaveLoadManager";
-import type {Board, Card, Checklist, Label, List, ShowConfirmationPreferences, SortBoardsFunctionName, TodoItem, WindowState} from "../Board";
-import {remove} from "@tauri-apps/plugin-fs";
-import {saveAbsoluteFilePathToSaveDirectory} from "../TakmaDataFolderIO";
-import {join} from "@tauri-apps/api/path";
+import type {Board, Card, Checklist, Label, List, RestoreTrashedItemResult, ShowConfirmationPreferences, SortBoardsFunctionName, TodoItem, TrashedItem, WindowState} from "../Board";
+import {exists, readDir, remove, stat} from "@tauri-apps/plugin-fs";
+import {saveAbsoluteFilePathToSaveDirectory, saveFilePathToSaveDirectory} from "../TakmaDataFolderIO";
+import {join, resolve, resolveResource, resourceDir} from "@tauri-apps/api/path";
 import {debug} from "@tauri-apps/plugin-log";
+import {toast} from "svelte-sonner";
+import {I18n} from "../I18n/I18n";
 
 /**
  * This is a "data class" that holds all the data/variables that need to be persistent between different sessions
@@ -49,6 +51,8 @@ export class TakmaData
     private _deletedChecklistsCount: number = 0; // Total checklists removed via checklist, card, list, or board deletion
     private _deletedTodosCount: number = 0; // Total checklist todo items removed via deletion
     private _deletedWordsWritten: number = 0; // Words written in boards, lists, cards, checklists, and todos that were later deleted
+    private _trash: TrashedItem[] = []; // Soft-deleted boards, lists, and cards kept in the recycle bin until restored or permanently deleted
+    private _trashRetentionDays: number = 30; // Number of days to keep items in the recycle bin before auto-deleting on startup (0 = never auto-delete)
     private _boards: Board[] = []; //The boards the user has, empty or no boards by default
     //endregion
 
@@ -252,6 +256,24 @@ export class TakmaData
     get deletedWordsWritten(): number
     {
         return this._deletedWordsWritten;
+    }
+
+    get trash(): TrashedItem[]
+    {
+        return this._trash;
+    }
+
+    get trashRetentionDays(): number
+    {
+        return this._trashRetentionDays;
+    }
+
+    set trashRetentionDays(days: number)
+    {
+        const sanitized = Number.isFinite(days) ? Math.max(0, Math.round(days)) : 30;
+        debug("Set recycle bin retention days to: " + sanitized);
+        this._trashRetentionDays = sanitized;
+        SaveLoadManager.saveToDisk();
     }
 
     /**
@@ -485,7 +507,8 @@ export class TakmaData
             title: title,
             labels: labels ?? [],
             lists: lists ?? [],
-            favourite: favourite ?? false
+            favourite: favourite ?? false,
+            archived: false,
         };
 
         if (indexToInsert != undefined)
@@ -517,20 +540,63 @@ export class TakmaData
     }
 
     /**
-     * Deletes a board
+     * Sets whether a board is favourited
      */
-    public async deleteBoard(id: string): Promise<void>
+    public setBoardFavourite(id: string, favourite: boolean): void
     {
-        debug("Delete board:" + id);
-        const boardToDelete = this._boards.find(board => board.id === id);
-        if (boardToDelete)
+        const board = this._boards.find(board => board.id === id);
+        if (!board) return;
+        board.favourite = favourite;
+        SaveLoadManager.saveToDisk();
+    }
+
+    /**
+     * Sets whether a board is archived
+     */
+    public setBoardArchived(id: string, archived: boolean): void
+    {
+        const board = this._boards.find(board => board.id === id);
+        if (!board) return;
+        board.archived = archived;
+        SaveLoadManager.saveToDisk();
+    }
+
+    /**
+     * Deletes a board. By default moves the board into the recycle bin; pass `permanent = true`
+     * to immediately remove it and its files from disk (used for temporary onboarding boards).
+     */
+    public async deleteBoard(id: string, permanent: boolean = false): Promise<void>
+    {
+        debug(`Delete board:${id} (permanent=${permanent})`);
+        const boardIndex = this._boards.findIndex(board => board.id === id);
+        if (boardIndex === -1)
+        {
+            // Clean up any leftover files directory (e.g. cancelled board duplicate/paste)
+            await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), id), true);
+            return;
+        }
+
+        const boardToDelete = this._boards.splice(boardIndex, 1)[0];
+
+        if (permanent)
         {
             this.accumulateDeletedBoardStats(boardToDelete);
+            SaveLoadManager.saveToDisk();
+            await this.deleteBoardFilesSafely(boardToDelete);
+            return;
         }
-        this._boards = this.boards.filter(board => board.id != id);
-        SaveLoadManager.saveToDisk();
 
-        await remove(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), id), {recursive: true});
+        const trashEntry: TrashedItem = {
+            id: crypto.randomUUID(),
+            type: "board",
+            deletedAt: Date.now(),
+            board: JSON.parse(JSON.stringify(boardToDelete)),
+            originalIndex: boardIndex,
+        };
+        this._trash.unshift(trashEntry);
+        SaveLoadManager.saveToDisk();
+        this.notifyWorkspaceChanged({type: "trash"});
+        this.showMovedToTrashToast(trashEntry);
     }
 
     /**
@@ -665,85 +731,1054 @@ export class TakmaData
     {
         debug(`Setting list title "${title}" for list:${listId} in board:${boardId}`);
         const indexOfBoard = this._boards.findIndex(board => board.id === boardId);
+        if (indexOfBoard === -1) return;
         const indexOfList = this._boards[indexOfBoard].lists.findIndex(list => list.id === listId);
+        if (indexOfList === -1) return;
 
         this._boards[indexOfBoard].lists[indexOfList].title = title;
         SaveLoadManager.saveToDisk();
     }
 
     /**
-     * Deletes a list
+     * Moves a list into the recycle bin without removing its files from disk yet.
      */
     public deleteList(boardId: string, listId: string): void
     {
         debug(`Deleting list:${listId} in board:${boardId}`);
         const indexOfBoard = this._boards.findIndex(board => board.id === boardId);
-        const listIndexToDelete = this._boards[indexOfBoard].lists.findIndex(list => list.id === listId);
+        if (indexOfBoard === -1) return;
 
-        let deletedList = this._boards[indexOfBoard].lists.splice(listIndexToDelete, 1);
-        if (deletedList[0])
-        {
-            this.accumulateDeletedListStats(deletedList[0]);
-        }
+        const board = this._boards[indexOfBoard];
+        const listIndexToDelete = board.lists.findIndex(list => list.id === listId);
+        if (listIndexToDelete === -1) return;
 
+        const deletedList = board.lists.splice(listIndexToDelete, 1)[0];
+        const uniqueLabelIds = [...new Set(deletedList.cards.flatMap(card => card.labelIds))];
+        const referencedLabels: Label[] = uniqueLabelIds
+            .map(labelId => board.labels.find(label => label.id === labelId))
+            .filter((label): label is Label => Boolean(label))
+            .map(label => JSON.parse(JSON.stringify(label)));
+
+        const trashEntry: TrashedItem = {
+            id: crypto.randomUUID(),
+            type: "list",
+            deletedAt: Date.now(),
+            list: JSON.parse(JSON.stringify(deletedList)),
+            originalBoardId: board.id,
+            originalBoardTitle: board.title,
+            originalIndex: listIndexToDelete,
+            referencedLabels,
+        };
+        this._trash.unshift(trashEntry);
         SaveLoadManager.saveToDisk();
-
-        deletedList[0].cards.forEach(card => this.deleteAllFilesTiedToCard(card));
+        this.notifyWorkspaceChanged({type: "trash", boardId});
+        this.showMovedToTrashToast(trashEntry);
     }
 
     /**
      * Deletes all the files on disk associated with this card
      */
-    private async deleteAllFilesTiedToCard(card: Card)
+    private async deleteAllFilesTiedToCard(card: Card): Promise<void>
     {
         debug(`Deleting all files tied to card: ${card.id}`);
-        card.attachments.filter(attachment => attachment !== "" && attachment !== null).forEach(async attachment => {
-            await remove(await join(SaveLoadManager.getSaveDirectoryPath(), attachment));
-        });
+        for (const attachment of card.attachments.filter(a => a !== "" && a !== null))
+        {
+            await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), attachment));
+        }
 
         if (card.coverImage !== "")
         {
-            await remove(await join(SaveLoadManager.getSaveDirectoryPath(), card.coverImage));
+            await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), card.coverImage));
         }
 
-        (await this.getAllLocalMarkdownImagesInCardDescription(card)).forEach(async imgSrc => {
-            await remove(await join(SaveLoadManager.getSaveDirectoryPath(), imgSrc));
-        })
+        for (const imgSrc of await this.getAllLocalMarkdownImagesInCardDescription(card))
+        {
+            await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), imgSrc));
+        }
     }
 
     /**
-     * Deletes a card
+     * Moves a card into the recycle bin without removing its files from disk yet.
      */
     public deleteCard(boardId: string, cardId: string): void
     {
         debug(`Deleting card:${cardId} in board:${boardId}`);
         const indexOfBoard: number = this._boards.findIndex(board => board.id === boardId);
-        let indexOfList: number;
-        let indexOfCardToDelete: number;
+        if (indexOfBoard === -1) return;
 
+        const board = this._boards[indexOfBoard];
+        let indexOfList = -1;
+        let indexOfCardToDelete = -1;
 
-        for (let i = 0; i < this._boards[indexOfBoard].lists.length; i++)
+        for (let i = 0; i < board.lists.length; i++)
         {
-            for (let j = 0; j < this._boards[indexOfBoard].lists[i].cards.length; j++)
+            const foundCardIndex = board.lists[i].cards.findIndex(c => c.id === cardId);
+            if (foundCardIndex !== -1)
             {
-                if (this._boards[indexOfBoard].lists[i].cards[j].id === cardId)
+                indexOfList = i;
+                indexOfCardToDelete = foundCardIndex;
+                break;
+            }
+        }
+
+        if (indexOfList === -1 || indexOfCardToDelete === -1) return;
+
+        const list = board.lists[indexOfList];
+        const deletedCard: Card = list.cards.splice(indexOfCardToDelete, 1)[0];
+        const referencedLabels: Label[] = deletedCard.labelIds
+            .map(labelId => board.labels.find(label => label.id === labelId))
+            .filter((label): label is Label => Boolean(label))
+            .map(label => JSON.parse(JSON.stringify(label)));
+
+        const trashEntry: TrashedItem = {
+            id: crypto.randomUUID(),
+            type: "card",
+            deletedAt: Date.now(),
+            card: JSON.parse(JSON.stringify(deletedCard)),
+            originalBoardId: board.id,
+            originalBoardTitle: board.title,
+            originalListId: list.id,
+            originalListTitle: list.title,
+            originalIndex: indexOfCardToDelete,
+            referencedLabels,
+        };
+        this._trash.unshift(trashEntry);
+        SaveLoadManager.saveToDisk();
+        this.notifyWorkspaceChanged({type: "trash", boardId});
+        this.showMovedToTrashToast(trashEntry);
+    }
+
+    /**
+     * Moves an individual checklist into the recycle bin and removes it from its card in TakmaData immediately.
+     */
+    public trashChecklist(boardId: string, cardId: string, checklist: Checklist, originalIndex: number): void
+    {
+        const board = this._boards.find(b => b.id === boardId);
+        if (!board) return;
+
+        let foundList: List | undefined;
+        let foundCard: Card | undefined;
+        for (const list of board.lists)
+        {
+            const c = list.cards.find(card => card.id === cardId);
+            if (c)
+            {
+                foundList = list;
+                foundCard = c;
+                break;
+            }
+        }
+        if (!foundList || !foundCard) return;
+
+        // Keep TakmaData's card in sync immediately in case Undo is clicked before CardDetails' debounced save runs
+        foundCard.checklists = foundCard.checklists.filter(cl => cl.id !== checklist.id);
+
+        const trashEntry: TrashedItem = {
+            id: crypto.randomUUID(),
+            type: "checklist",
+            deletedAt: Date.now(),
+            checklist: JSON.parse(JSON.stringify(checklist)),
+            originalBoardId: board.id,
+            originalBoardTitle: board.title,
+            originalListId: foundList.id,
+            originalListTitle: foundList.title,
+            originalCardId: foundCard.id,
+            originalCardTitle: foundCard.title,
+            originalIndex,
+        };
+        this._trash.unshift(trashEntry);
+        SaveLoadManager.saveToDisk();
+        this.notifyWorkspaceChanged({type: "trash", boardId});
+        this.showMovedToTrashToast(trashEntry);
+    }
+
+    /**
+     * Moves an individual todo item into the recycle bin and removes it from its checklist in TakmaData immediately.
+     */
+    public trashTodo(boardId: string, cardId: string, checklistId: string, checklistTitle: string, todo: TodoItem, originalIndex: number): void
+    {
+        const board = this._boards.find(b => b.id === boardId);
+        if (!board) return;
+
+        let foundList: List | undefined;
+        let foundCard: Card | undefined;
+        for (const list of board.lists)
+        {
+            const c = list.cards.find(card => card.id === cardId);
+            if (c)
+            {
+                foundList = list;
+                foundCard = c;
+                break;
+            }
+        }
+        if (!foundList || !foundCard) return;
+
+        const targetChecklist = foundCard.checklists.find(cl => cl.id === checklistId);
+        if (targetChecklist)
+        {
+            targetChecklist.todos = targetChecklist.todos.filter(t => t.id !== todo.id);
+        }
+
+        const trashEntry: TrashedItem = {
+            id: crypto.randomUUID(),
+            type: "todo",
+            deletedAt: Date.now(),
+            todo: JSON.parse(JSON.stringify(todo)),
+            originalBoardId: board.id,
+            originalBoardTitle: board.title,
+            originalListId: foundList.id,
+            originalListTitle: foundList.title,
+            originalCardId: foundCard.id,
+            originalCardTitle: foundCard.title,
+            originalChecklistId: checklistId,
+            originalChecklistTitle: checklistTitle,
+            originalIndex,
+        };
+        this._trash.unshift(trashEntry);
+        SaveLoadManager.saveToDisk();
+        this.notifyWorkspaceChanged({type: "trash", boardId});
+        this.showMovedToTrashToast(trashEntry);
+    }
+
+    /**
+     * Moves an individual attachment into the recycle bin without removing the file from disk yet.
+     */
+    public trashAttachment(boardId: string, cardId: string, filePath: string, originalIndex: number): void
+    {
+        const board = this._boards.find(b => b.id === boardId);
+        if (!board) return;
+
+        let foundList: List | undefined;
+        let foundCard: Card | undefined;
+        for (const list of board.lists)
+        {
+            const c = list.cards.find(card => card.id === cardId);
+            if (c)
+            {
+                foundList = list;
+                foundCard = c;
+                break;
+            }
+        }
+        if (!foundList || !foundCard) return;
+
+        foundCard.attachments = foundCard.attachments.filter(a => a !== filePath);
+
+        const rawName = filePath.getFilename();
+        const fileName = rawName.length > 36 ? rawName.substring(36) : rawName;
+
+        const trashEntry: TrashedItem = {
+            id: crypto.randomUUID(),
+            type: "attachment",
+            deletedAt: Date.now(),
+            filePath,
+            fileName,
+            originalBoardId: board.id,
+            originalBoardTitle: board.title,
+            originalListId: foundList.id,
+            originalListTitle: foundList.title,
+            originalCardId: foundCard.id,
+            originalCardTitle: foundCard.title,
+            originalIndex,
+        };
+        this._trash.unshift(trashEntry);
+        SaveLoadManager.saveToDisk();
+        this.notifyWorkspaceChanged({type: "trash", boardId});
+        this.showMovedToTrashToast(trashEntry);
+    }
+
+    private notifyWorkspaceChanged(detail: {type: "boards" | "lists" | "cards" | "trash"; boardId?: string; cardId?: string}): void
+    {
+        window.dispatchEvent(new CustomEvent("takma-workspace-changed", {detail}));
+    }
+
+    private showMovedToTrashToast(entry: TrashedItem): void
+    {
+        let rawTitle = "";
+        switch (entry.type)
+        {
+            case "board": rawTitle = entry.board.title; break;
+            case "list": rawTitle = entry.list.title; break;
+            case "card": rawTitle = entry.card.title; break;
+            case "checklist": rawTitle = entry.checklist.title || I18n.t("checklist"); break;
+            case "todo": rawTitle = entry.todo.content; break;
+            case "attachment": rawTitle = entry.fileName; break;
+        }
+        const displayTitle = rawTitle?.trim() || I18n.t("untitled");
+
+        toast(I18n.t("movedToRecycleBin", displayTitle), {
+            duration: 6000,
+            action: {
+                label: I18n.t("undo"),
+                onClick: () => {
+                    void this.restoreTrashedItem(entry.id);
+                },
+            },
+        });
+    }
+
+    private async safeRemovePath(fullPath: string, recursive: boolean = false): Promise<void>
+    {
+        try
+        {
+            if (await exists(fullPath))
+            {
+                await remove(fullPath, {recursive});
+            }
+        }
+        catch (err)
+        {
+            debug(`Skipping file removal for "${fullPath}": ${err}`);
+        }
+    }
+
+    private hasOtherTrashReferencesToBoard(boardId: string, excludeTrashId?: string): boolean
+    {
+        return this._trash.some(item => {
+            if (item.id === excludeTrashId) return false;
+            if (item.type === "board") return item.board.id === boardId;
+            return item.originalBoardId === boardId;
+        });
+    }
+
+    /**
+     * Removes disk files belonging to a permanently deleted board. If other separately trashed
+     * lists/cards from the same board still live in the recycle bin, only removes files owned by
+     * this board snapshot so those other trashed items keep their attachments intact.
+     */
+    private async deleteBoardFilesSafely(board: Board, excludeTrashId?: string): Promise<void>
+    {
+        if (this.hasOtherTrashReferencesToBoard(board.id, excludeTrashId))
+        {
+            if (board.backgroundImagePath)
+            {
+                await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), board.backgroundImagePath));
+            }
+            for (const list of board.lists)
+            {
+                for (const card of list.cards)
                 {
-                    indexOfList = i;
-                    indexOfCardToDelete = j;
+                    await this.deleteAllFilesTiedToCard(card);
+                }
+            }
+        }
+        else
+        {
+            await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), board.id), true);
+        }
+    }
+
+    /**
+     * Removes an orphaned board files directory once the board no longer exists in `_boards`
+     * and no remaining recycle bin items reference it.
+     */
+    private async cleanupBoardDirIfOrphaned(boardId: string): Promise<void>
+    {
+        const boardStillActive = this._boards.some(b => b.id === boardId);
+        if (!boardStillActive && !this.hasOtherTrashReferencesToBoard(boardId))
+        {
+            await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), boardId), true);
+        }
+    }
+
+    /**
+     * Copies a card's attachments, cover image, and inline local markdown images into `targetBoardId`'s
+     * files folder when restoring across boards, then removes the old copies from the original board folder.
+     */
+    private async migrateCardFilesToBoard(card: Card, targetBoardId: string): Promise<void>
+    {
+        const saveDir = SaveLoadManager.getSaveDirectoryPath();
+        const oldFilesToRemove: string[] = [];
+
+        card.attachments = await Promise.all(card.attachments.map(async attachment => {
+            if (attachment && await exists(await join(saveDir, attachment)))
+            {
+                const originalName = attachment.getFilename().length > 36
+                    ? attachment.getFilename().substring(36)
+                    : attachment.getFilename();
+                const migratedPath = await saveFilePathToSaveDirectory(attachment, targetBoardId, originalName);
+                oldFilesToRemove.push(attachment);
+                return migratedPath;
+            }
+            return attachment;
+        }));
+
+        if (card.coverImage && await exists(await join(saveDir, card.coverImage)))
+        {
+            const originalName = card.coverImage.getFilename().length > 36
+                ? card.coverImage.getFilename().substring(36)
+                : card.coverImage.getFilename();
+            oldFilesToRemove.push(card.coverImage);
+            card.coverImage = await saveFilePathToSaveDirectory(card.coverImage, targetBoardId, originalName);
+        }
+
+        const localImages = await this.getAllLocalMarkdownImagesInCardDescription(card);
+        for (const imgSrc of localImages)
+        {
+            if (await exists(await join(saveDir, imgSrc)))
+            {
+                const originalName = imgSrc.getFilename().length > 36
+                    ? imgSrc.getFilename().substring(36)
+                    : imgSrc.getFilename();
+                const migratedPath = (await saveFilePathToSaveDirectory(imgSrc, targetBoardId, originalName)).replace(/\\/g, "/");
+                card.description = card.description.replaceAll(imgSrc, migratedPath);
+                oldFilesToRemove.push(imgSrc);
+            }
+        }
+
+        for (const oldPath of oldFilesToRemove)
+        {
+            await this.safeRemovePath(await join(saveDir, oldPath));
+        }
+    }
+
+    private reconcileLabelsForCards(boardId: string, cards: Card[], referencedLabels: Label[]): void
+    {
+        if (!referencedLabels || referencedLabels.length === 0) return;
+        const labelIdUpdates = this.createMissingLabelsInBoard(boardId, JSON.parse(JSON.stringify(referencedLabels)));
+        if (labelIdUpdates.size > 0)
+        {
+            for (const card of cards)
+            {
+                card.labelIds = card.labelIds.map(labelId => labelIdUpdates.get(labelId) ?? labelId);
+            }
+        }
+    }
+
+    private async getDefaultBackgroundResourcePath(): Promise<string>
+    {
+        try
+        {
+            const entries = await readDir(await resolveResource("resources/backgrounds/"));
+            const firstFile = entries.find(entry => entry.isFile && entry.name);
+            if (firstFile?.name)
+            {
+                return await resolve(await resourceDir(), "resources", "backgrounds", firstFile.name);
+            }
+        }
+        catch (err)
+        {
+            debug(`Failed to load default board background resource: ${err}`);
+        }
+        return "";
+    }
+
+    /**
+     * Restores a trashed board, list, or card back into the workspace.
+     * When restoring a list or card whose original parent board/list was also deleted, returns a
+     * status describing what is missing so the caller can let the user pick a destination or recreate it.
+     */
+    public async restoreTrashedItem(
+        trashId: string,
+        options?: {
+            targetBoardId?: string;
+            targetListId?: string;
+            targetCardId?: string;
+            targetChecklistId?: string;
+            createNewBoard?: boolean;
+            createNewList?: boolean;
+            createNewCard?: boolean;
+            createNewChecklist?: boolean;
+            restoreOriginalBoardFirst?: boolean;
+            restoreOriginalListFirst?: boolean;
+            restoreOriginalCardFirst?: boolean;
+            restoreOriginalChecklistFirst?: boolean;
+            restoreOriginalAncestors?: boolean;
+            _suppressEvents?: boolean;
+        }
+    ): Promise<RestoreTrashedItemResult>
+    {
+        const trashIndex = this._trash.findIndex(item => item.id === trashId);
+        if (trashIndex === -1) return {status: "notFound"};
+
+        const entry = this._trash[trashIndex];
+        const suppressEvents = Boolean(options?._suppressEvents);
+        let boardChanged = false;
+        let listChanged = false;
+
+        const emitAncestorChangesIfNeeded = (boardId?: string) => {
+            if (suppressEvents) return;
+            if (boardChanged) this.notifyWorkspaceChanged({type: "boards", boardId});
+            else if (listChanged) this.notifyWorkspaceChanged({type: "lists", boardId});
+        };
+
+        if (entry.type === "board")
+        {
+            const boardToRestore: Board = JSON.parse(JSON.stringify(entry.board));
+            const insertAt = Math.max(0, Math.min(entry.originalIndex, this._boards.length));
+            this._boards.splice(insertAt, 0, boardToRestore);
+            this._trash.splice(trashIndex, 1);
+
+            if (!suppressEvents)
+            {
+                SaveLoadManager.saveToDisk();
+                this.notifyWorkspaceChanged({type: "boards", boardId: boardToRestore.id});
+            }
+            return {status: "restored", boardId: boardToRestore.id};
+        }
+
+        // Resolve target board for list/card/checklist/todo/attachment restore
+        let targetBoardId = options?.targetBoardId ?? entry.originalBoardId;
+        let targetBoard = options?.createNewBoard ? undefined : this._boards.find(b => b.id === targetBoardId);
+
+        if (!targetBoard && (options?.restoreOriginalBoardFirst || options?.restoreOriginalAncestors))
+        {
+            const trashedOriginalBoard = this._trash.find(
+                item => item.type === "board" && item.board.id === entry.originalBoardId
+            );
+            if (trashedOriginalBoard)
+            {
+                await this.restoreTrashedItem(trashedOriginalBoard.id, {_suppressEvents: true});
+                targetBoardId = entry.originalBoardId;
+                targetBoard = this._boards.find(b => b.id === targetBoardId);
+                boardChanged = true;
+            }
+        }
+
+        if (!targetBoard && options?.createNewBoard)
+        {
+            const defaultBg = await this.getDefaultBackgroundResourcePath();
+            const newBoardId = await this.createNewBoard(
+                entry.originalBoardTitle?.trim() || I18n.t("untitled"),
+                defaultBg,
+                Boolean(defaultBg)
+            );
+            targetBoardId = newBoardId;
+            targetBoard = this._boards.find(b => b.id === newBoardId);
+            boardChanged = true;
+        }
+
+        if (!targetBoard)
+        {
+            const originalBoardInTrash = this._trash.some(
+                item => item.type === "board" && item.board.id === entry.originalBoardId
+            );
+            return {status: "missingBoard", originalBoardInTrash};
+        }
+
+        const isMovingAcrossBoards = targetBoard.id !== entry.originalBoardId;
+
+        if (entry.type === "list")
+        {
+            const listToRestore: List = JSON.parse(JSON.stringify(entry.list));
+            if (isMovingAcrossBoards)
+            {
+                for (const card of listToRestore.cards)
+                {
+                    await this.migrateCardFilesToBoard(card, targetBoard.id);
+                }
+            }
+
+            this.reconcileLabelsForCards(targetBoard.id, listToRestore.cards, entry.referencedLabels);
+
+            const insertAt = isMovingAcrossBoards
+                ? targetBoard.lists.length
+                : Math.max(0, Math.min(entry.originalIndex, targetBoard.lists.length));
+            targetBoard.lists.splice(insertAt, 0, listToRestore);
+
+            const currentIndex = this._trash.findIndex(item => item.id === trashId);
+            if (currentIndex !== -1) this._trash.splice(currentIndex, 1);
+
+            if (isMovingAcrossBoards)
+            {
+                await this.cleanupBoardDirIfOrphaned(entry.originalBoardId);
+            }
+
+            if (!suppressEvents)
+            {
+                SaveLoadManager.saveToDisk();
+                if (boardChanged) this.notifyWorkspaceChanged({type: "boards", boardId: targetBoard.id});
+                this.notifyWorkspaceChanged({type: "lists", boardId: targetBoard.id});
+            }
+            return {status: "restored", boardId: targetBoard.id, listId: listToRestore.id};
+        }
+
+        // Resolve target list for card/checklist/todo/attachment restore
+        let targetListId = options?.targetListId ?? entry.originalListId;
+        let targetList = options?.createNewList ? undefined : targetBoard.lists.find(l => l.id === targetListId);
+
+        if (!targetList && !isMovingAcrossBoards && (options?.restoreOriginalListFirst || options?.restoreOriginalAncestors))
+        {
+            const trashedOriginalList = this._trash.find(
+                item => item.type === "list" && item.list.id === entry.originalListId
+            );
+            if (trashedOriginalList)
+            {
+                await this.restoreTrashedItem(trashedOriginalList.id, {targetBoardId: targetBoard.id, _suppressEvents: true});
+                targetList = targetBoard.lists.find(l => l.id === entry.originalListId);
+                listChanged = true;
+            }
+        }
+
+        if (!targetList && options?.createNewList)
+        {
+            const newList: List = {
+                id: crypto.randomUUID(),
+                creationDate: Date.now(),
+                title: entry.originalListTitle ?? "",
+                cards: [],
+            };
+            targetBoard.lists.push(newList);
+            this.incrementTotalListsCreated();
+            targetList = newList;
+            listChanged = true;
+        }
+
+        if (!targetList)
+        {
+            // For checklist/todo/attachment, the card might have been moved to a different list on the same board
+            if (entry.type !== "card" && !options?.targetListId)
+            {
+                const listContainingCard = targetBoard.lists.find(l => l.cards.some(c => c.id === entry.originalCardId));
+                if (listContainingCard)
+                {
+                    targetList = listContainingCard;
+                }
+            }
+        }
+
+        if (!targetList)
+        {
+            if (boardChanged) SaveLoadManager.saveToDisk();
+            emitAncestorChangesIfNeeded(targetBoard.id);
+            const originalListInTrash = !isMovingAcrossBoards && this._trash.some(
+                item => item.type === "list" && item.list.id === entry.originalListId
+            );
+            return {status: "missingList", boardId: targetBoard.id, originalListInTrash};
+        }
+
+        if (entry.type === "card")
+        {
+            const cardToRestore: Card = JSON.parse(JSON.stringify(entry.card));
+            if (isMovingAcrossBoards)
+            {
+                await this.migrateCardFilesToBoard(cardToRestore, targetBoard.id);
+            }
+
+            this.reconcileLabelsForCards(targetBoard.id, [cardToRestore], entry.referencedLabels);
+
+            const isSameOriginalList = !isMovingAcrossBoards && targetList.id === entry.originalListId;
+            const insertAt = isSameOriginalList
+                ? Math.max(0, Math.min(entry.originalIndex, targetList.cards.length))
+                : targetList.cards.length;
+            targetList.cards.splice(insertAt, 0, cardToRestore);
+
+            const currentIndex = this._trash.findIndex(item => item.id === trashId);
+            if (currentIndex !== -1) this._trash.splice(currentIndex, 1);
+
+            if (isMovingAcrossBoards)
+            {
+                await this.cleanupBoardDirIfOrphaned(entry.originalBoardId);
+            }
+
+            if (!suppressEvents)
+            {
+                SaveLoadManager.saveToDisk();
+                if (boardChanged) this.notifyWorkspaceChanged({type: "boards", boardId: targetBoard.id});
+                this.notifyWorkspaceChanged({type: "cards", boardId: targetBoard.id});
+            }
+            return {status: "restored", boardId: targetBoard.id, listId: targetList.id, cardId: cardToRestore.id};
+        }
+
+        // Resolve target card for checklist/todo/attachment restore
+        let targetCardId = options?.targetCardId ?? entry.originalCardId;
+        let targetCard = options?.createNewCard ? undefined : targetList.cards.find(c => c.id === targetCardId);
+
+        if (!targetCard && !options?.targetCardId && !options?.createNewCard && !isMovingAcrossBoards)
+        {
+            // Card may have been moved to another list on the same board
+            for (const list of targetBoard.lists)
+            {
+                const found = list.cards.find(c => c.id === entry.originalCardId);
+                if (found)
+                {
+                    targetList = list;
+                    targetCard = found;
                     break;
                 }
             }
         }
 
-        const deletedCard: Card = this._boards[indexOfBoard].lists[indexOfList].cards.splice(indexOfCardToDelete, 1)[0];
-        if (deletedCard)
+        if (!targetCard && !isMovingAcrossBoards && (options?.restoreOriginalCardFirst || options?.restoreOriginalAncestors))
         {
-            this.accumulateDeletedCardStats(deletedCard);
+            const trashedOriginalCard = this._trash.find(
+                item => item.type === "card" && item.card.id === entry.originalCardId
+            );
+            if (trashedOriginalCard)
+            {
+                await this.restoreTrashedItem(trashedOriginalCard.id, {
+                    targetBoardId: targetBoard.id,
+                    targetListId: targetList.id,
+                    _suppressEvents: true,
+                });
+                targetCard = targetList.cards.find(c => c.id === entry.originalCardId);
+                listChanged = true;
+            }
         }
 
-        SaveLoadManager.saveToDisk();
+        if (!targetCard && options?.createNewCard)
+        {
+            const newCardId = this.createNewCard(
+                entry.originalCardTitle?.trim() || I18n.t("untitled"),
+                targetBoard.id,
+                targetList.id
+            );
+            targetCard = targetList.cards.find(c => c.id === newCardId);
+            listChanged = true;
+        }
 
-        this.deleteAllFilesTiedToCard(deletedCard);
+        if (!targetCard)
+        {
+            if (boardChanged || listChanged) SaveLoadManager.saveToDisk();
+            emitAncestorChangesIfNeeded(targetBoard.id);
+            const originalCardInTrash = !isMovingAcrossBoards && this._trash.some(
+                item => item.type === "card" && item.card.id === entry.originalCardId
+            );
+            return {status: "missingCard", boardId: targetBoard.id, listId: targetList.id, originalCardInTrash};
+        }
+
+        const isSameOriginalCard = !isMovingAcrossBoards && targetCard.id === entry.originalCardId;
+
+        if (entry.type === "checklist")
+        {
+            const checklistToRestore: Checklist = JSON.parse(JSON.stringify(entry.checklist));
+            const insertAt = isSameOriginalCard
+                ? Math.max(0, Math.min(entry.originalIndex, targetCard.checklists.length))
+                : targetCard.checklists.length;
+            targetCard.checklists.splice(insertAt, 0, checklistToRestore);
+
+            const currentIndex = this._trash.findIndex(item => item.id === trashId);
+            if (currentIndex !== -1) this._trash.splice(currentIndex, 1);
+
+            if (!suppressEvents)
+            {
+                SaveLoadManager.saveToDisk();
+                if (boardChanged) this.notifyWorkspaceChanged({type: "boards", boardId: targetBoard.id});
+                this.notifyWorkspaceChanged({type: "cards", boardId: targetBoard.id, cardId: targetCard.id});
+            }
+            return {status: "restored", boardId: targetBoard.id, listId: targetList.id, cardId: targetCard.id};
+        }
+
+        if (entry.type === "attachment")
+        {
+            let restoredPath = entry.filePath;
+            const saveDir = SaveLoadManager.getSaveDirectoryPath();
+            if (isMovingAcrossBoards && restoredPath && await exists(await join(saveDir, restoredPath)))
+            {
+                restoredPath = await saveFilePathToSaveDirectory(entry.filePath, targetBoard.id, entry.fileName);
+                await this.safeRemovePath(await join(saveDir, entry.filePath));
+            }
+
+            if (!targetCard.attachments.includes(restoredPath))
+            {
+                const insertAt = isSameOriginalCard
+                    ? Math.max(0, Math.min(entry.originalIndex, targetCard.attachments.length))
+                    : targetCard.attachments.length;
+                targetCard.attachments.splice(insertAt, 0, restoredPath);
+            }
+
+            const currentIndex = this._trash.findIndex(item => item.id === trashId);
+            if (currentIndex !== -1) this._trash.splice(currentIndex, 1);
+
+            if (isMovingAcrossBoards)
+            {
+                await this.cleanupBoardDirIfOrphaned(entry.originalBoardId);
+            }
+
+            if (!suppressEvents)
+            {
+                SaveLoadManager.saveToDisk();
+                if (boardChanged) this.notifyWorkspaceChanged({type: "boards", boardId: targetBoard.id});
+                this.notifyWorkspaceChanged({type: "cards", boardId: targetBoard.id, cardId: targetCard.id});
+            }
+            return {status: "restored", boardId: targetBoard.id, listId: targetList.id, cardId: targetCard.id};
+        }
+
+        // Todo restore: resolve target checklist on targetCard
+        let targetChecklistId = options?.targetChecklistId ?? entry.originalChecklistId;
+        let targetChecklist = options?.createNewChecklist ? undefined : targetCard.checklists.find(cl => cl.id === targetChecklistId);
+
+        if (!targetChecklist && isSameOriginalCard && (options?.restoreOriginalChecklistFirst || options?.restoreOriginalAncestors))
+        {
+            const trashedOriginalChecklist = this._trash.find(
+                item => item.type === "checklist" && item.checklist.id === entry.originalChecklistId
+            );
+            if (trashedOriginalChecklist)
+            {
+                await this.restoreTrashedItem(trashedOriginalChecklist.id, {
+                    targetBoardId: targetBoard.id,
+                    targetListId: targetList.id,
+                    targetCardId: targetCard.id,
+                    _suppressEvents: true,
+                });
+                targetChecklist = targetCard.checklists.find(cl => cl.id === entry.originalChecklistId);
+                listChanged = true;
+            }
+        }
+
+        if (!targetChecklist && options?.createNewChecklist)
+        {
+            const newChecklist: Checklist = {
+                id: crypto.randomUUID(),
+                creationDate: Date.now(),
+                title: entry.originalChecklistTitle || "",
+                todos: [],
+            };
+            targetCard.checklists.push(newChecklist);
+            targetChecklist = newChecklist;
+        }
+
+        if (!targetChecklist)
+        {
+            if (boardChanged || listChanged) SaveLoadManager.saveToDisk();
+            emitAncestorChangesIfNeeded(targetBoard.id);
+            const originalChecklistInTrash = isSameOriginalCard && this._trash.some(
+                item => item.type === "checklist" && item.checklist.id === entry.originalChecklistId
+            );
+            return {
+                status: "missingChecklist",
+                boardId: targetBoard.id,
+                listId: targetList.id,
+                cardId: targetCard.id,
+                originalChecklistInTrash,
+            };
+        }
+
+        const todoToRestore: TodoItem = JSON.parse(JSON.stringify(entry.todo));
+        const isSameOriginalChecklist = isSameOriginalCard && targetChecklist.id === entry.originalChecklistId;
+        const insertAt = isSameOriginalChecklist
+            ? Math.max(0, Math.min(entry.originalIndex, targetChecklist.todos.length))
+            : targetChecklist.todos.length;
+        targetChecklist.todos.splice(insertAt, 0, todoToRestore);
+
+        const currentIndex = this._trash.findIndex(item => item.id === trashId);
+        if (currentIndex !== -1) this._trash.splice(currentIndex, 1);
+
+        if (!suppressEvents)
+        {
+            SaveLoadManager.saveToDisk();
+            if (boardChanged) this.notifyWorkspaceChanged({type: "boards", boardId: targetBoard.id});
+            this.notifyWorkspaceChanged({type: "cards", boardId: targetBoard.id, cardId: targetCard.id});
+        }
+        return {status: "restored", boardId: targetBoard.id, listId: targetList.id, cardId: targetCard.id};
+    }
+
+    /**
+     * Permanently deletes a single item from the recycle bin, recording its historical statistics
+     * and removing its associated files from disk.
+     */
+    public async permanentlyDeleteTrashedItem(trashId: string): Promise<void>
+    {
+        const index = this._trash.findIndex(item => item.id === trashId);
+        if (index === -1) return;
+
+        const entry = this._trash.splice(index, 1)[0];
+
+        if (entry.type === "board")
+        {
+            this.accumulateDeletedBoardStats(entry.board);
+            SaveLoadManager.saveToDisk();
+            await this.deleteBoardFilesSafely(entry.board);
+        }
+        else if (entry.type === "list")
+        {
+            this.accumulateDeletedListStats(entry.list);
+            SaveLoadManager.saveToDisk();
+            for (const card of entry.list.cards)
+            {
+                await this.deleteAllFilesTiedToCard(card);
+            }
+            await this.cleanupBoardDirIfOrphaned(entry.originalBoardId);
+        }
+        else if (entry.type === "card")
+        {
+            this.accumulateDeletedCardStats(entry.card);
+            SaveLoadManager.saveToDisk();
+            await this.deleteAllFilesTiedToCard(entry.card);
+            await this.cleanupBoardDirIfOrphaned(entry.originalBoardId);
+        }
+        else if (entry.type === "checklist")
+        {
+            this.accumulateDeletedChecklistStats(entry.checklist);
+            SaveLoadManager.saveToDisk();
+        }
+        else if (entry.type === "todo")
+        {
+            this._deletedTodosCount++;
+            this._deletedWordsWritten += TakmaData.countWords(entry.todo.content);
+            SaveLoadManager.saveToDisk();
+        }
+        else if (entry.type === "attachment")
+        {
+            SaveLoadManager.saveToDisk();
+            if (entry.filePath)
+            {
+                await this.safeRemovePath(await join(SaveLoadManager.getSaveDirectoryPath(), entry.filePath));
+            }
+            await this.cleanupBoardDirIfOrphaned(entry.originalBoardId);
+        }
+
+        this.notifyWorkspaceChanged({type: "trash"});
+    }
+
+    /**
+     * Permanently deletes every item currently in the recycle bin.
+     */
+    public async emptyTrash(): Promise<void>
+    {
+        const ids = this._trash.map(item => item.id);
+        for (const id of ids)
+        {
+            await this.permanentlyDeleteTrashedItem(id);
+        }
+    }
+
+    /**
+     * Formats a byte count into a compact human-readable string (B, KB, MB, GB).
+     */
+    public static formatByteSize(bytes: number): string
+    {
+        if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        let unitIndex = 0;
+        let value = bytes;
+        while (value >= 1024 && unitIndex < units.length - 1)
+        {
+            value /= 1024;
+            unitIndex++;
+        }
+        return unitIndex === 0
+            ? `${Math.round(value)} ${units[unitIndex]}`
+            : `${value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2)} ${units[unitIndex]}`;
+    }
+
+    /**
+     * Collects all relative file paths referenced by a single card (attachments, cover image, local markdown images).
+     */
+    private async collectCardRelativeFiles(card: Card): Promise<string[]>
+    {
+        const paths: string[] = [];
+        for (const attachment of card.attachments ?? [])
+        {
+            if (attachment) paths.push(attachment);
+        }
+        if (card.coverImage) paths.push(card.coverImage);
+        for (const imgSrc of await this.getAllLocalMarkdownImagesInCardDescription(card))
+        {
+            if (imgSrc) paths.push(imgSrc);
+        }
+        return paths;
+    }
+
+    /**
+     * Calculates the total and per-item byte size of the recycle bin, including both the JSON
+     * metadata stored in Takma.json and all associated files on disk (attachments, covers, images).
+     */
+    public async getTrashSizeBytes(): Promise<{totalBytes: number; perItemBytes: Map<string, number>}>
+    {
+        const perItemBytes = new Map<string, number>();
+        if (this._trash.length === 0) return {totalBytes: 0, perItemBytes};
+
+        const encoder = new TextEncoder();
+        const saveDir = SaveLoadManager.getSaveDirectoryPath();
+        const fileSizeCache = new Map<string, number>();
+
+        const getFileSize = async (relativePath: string): Promise<number> => {
+            if (!relativePath) return 0;
+            const cached = fileSizeCache.get(relativePath);
+            if (cached !== undefined) return cached;
+            try
+            {
+                const info = await stat(await join(saveDir, relativePath));
+                const size = Number.isFinite(info.size) ? info.size : 0;
+                fileSizeCache.set(relativePath, size);
+                return size;
+            }
+            catch
+            {
+                fileSizeCache.set(relativePath, 0);
+                return 0;
+            }
+        };
+
+        let totalJsonBytes = 0;
+        const uniqueDiskPaths = new Set<string>();
+
+        for (const entry of this._trash)
+        {
+            const jsonBytes = encoder.encode(JSON.stringify(entry)).length;
+            totalJsonBytes += jsonBytes;
+
+            const itemPaths = new Set<string>();
+            if (entry.type === "board")
+            {
+                if (entry.board.backgroundImagePath) itemPaths.add(entry.board.backgroundImagePath);
+                for (const list of entry.board.lists)
+                {
+                    for (const card of list.cards)
+                    {
+                        for (const path of await this.collectCardRelativeFiles(card)) itemPaths.add(path);
+                    }
+                }
+            }
+            else if (entry.type === "list")
+            {
+                for (const card of entry.list.cards)
+                {
+                    for (const path of await this.collectCardRelativeFiles(card)) itemPaths.add(path);
+                }
+            }
+            else if (entry.type === "card")
+            {
+                for (const path of await this.collectCardRelativeFiles(entry.card)) itemPaths.add(path);
+            }
+            else if (entry.type === "attachment")
+            {
+                if (entry.filePath) itemPaths.add(entry.filePath);
+            }
+
+            let itemDiskBytes = 0;
+            for (const path of itemPaths)
+            {
+                itemDiskBytes += await getFileSize(path);
+                uniqueDiskPaths.add(path);
+            }
+            perItemBytes.set(entry.id, jsonBytes + itemDiskBytes);
+        }
+
+        let totalDiskBytes = 0;
+        for (const path of uniqueDiskPaths)
+        {
+            totalDiskBytes += fileSizeCache.get(path) ?? 0;
+        }
+
+        return {totalBytes: totalJsonBytes + totalDiskBytes, perItemBytes};
+    }
+
+    /**
+     * Permanently removes recycle bin items older than `_trashRetentionDays`.
+     * Called on startup; does nothing when retention is set to 0 (never auto-delete).
+     */
+    public async purgeExpiredTrash(): Promise<number>
+    {
+        if (this._trashRetentionDays <= 0 || this._trash.length === 0) return 0;
+
+        const cutoffMs = Date.now() - this._trashRetentionDays * 24 * 60 * 60 * 1000;
+        const expiredIds = this._trash
+            .filter(item => item.deletedAt < cutoffMs)
+            .map(item => item.id);
+
+        for (const id of expiredIds)
+        {
+            await this.permanentlyDeleteTrashedItem(id);
+        }
+
+        if (expiredIds.length > 0)
+        {
+            debug(`Auto-purged ${expiredIds.length} expired item(s) from recycle bin`);
+        }
+        return expiredIds.length;
     }
 
     /**
@@ -753,7 +1788,9 @@ export class TakmaData
     {
         debug(`Replacing list: ${listId} in board: ${boardId} with list: ${newListContent.id}`);
         const indexOfBoard = this._boards.findIndex(board => board.id === boardId);
+        if (indexOfBoard === -1) return;
         const listIndexToReplace = this._boards[indexOfBoard].lists.findIndex(list => list.id === listId);
+        if (listIndexToReplace === -1) return;
 
         this._boards[indexOfBoard].lists[listIndexToReplace] = newListContent;
 
@@ -794,6 +1831,7 @@ export class TakmaData
 
         debug(`Replacing card: ${cardId} in board: ${boardId} with: ${card.id}`);
         const indexOfBoard = this._boards.findIndex(board => board.id === boardId);
+        if (indexOfBoard === -1) return;
         let currentList: List;
 
         for (let indexOfList = 0; indexOfList < this._boards[indexOfBoard].lists.length; indexOfList++)
@@ -987,6 +2025,31 @@ export class TakmaData
                 files.push(...card.attachments.map(attachment => attachment.getFilename()));
                 files.push(card.coverImage.getFilename());
                 files.push(...(await this.getAllLocalMarkdownImagesInCardDescription(card)).map(img => img.getFilename()));
+            }
+        }
+
+        // Preserve files belonging to trashed lists/cards from this board so removeDanglingAttachments()
+        // doesn't delete attachments or inline images while items are still recoverable in the recycle bin.
+        for (const trashedItem of this._trash)
+        {
+            if (trashedItem.type === "list" && trashedItem.originalBoardId === boardId)
+            {
+                for (const card of trashedItem.list.cards)
+                {
+                    files.push(...card.attachments.map(attachment => attachment.getFilename()));
+                    files.push(card.coverImage.getFilename());
+                    files.push(...(await this.getAllLocalMarkdownImagesInCardDescription(card)).map(img => img.getFilename()));
+                }
+            }
+            else if (trashedItem.type === "card" && trashedItem.originalBoardId === boardId)
+            {
+                files.push(...trashedItem.card.attachments.map(attachment => attachment.getFilename()));
+                files.push(trashedItem.card.coverImage.getFilename());
+                files.push(...(await this.getAllLocalMarkdownImagesInCardDescription(trashedItem.card)).map(img => img.getFilename()));
+            }
+            else if (trashedItem.type === "attachment" && trashedItem.originalBoardId === boardId)
+            {
+                files.push(trashedItem.filePath.getFilename());
             }
         }
 

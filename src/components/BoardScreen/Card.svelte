@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type {Card, List, TodoItem} from "../../scripts/Board";
+    import type {Card, Label, List, TodoItem} from "../../scripts/Board";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {
         invalidateLabels,
@@ -16,18 +16,41 @@
 
     interface Props {
         card: Card;
-        list: List;
+        list?: List;
         showLabelsText: boolean;
+        readOnly?: boolean;
+        availableLabels?: Label[];
+        onSelectCard?: () => void;
     }
 
     let {
         card,
         list = $bindable(),
         showLabelsText = $bindable(),
+        readOnly = false,
+        availableLabels = undefined,
+        onSelectCard = undefined,
     }: Props = $props();
+
+    function resolveLabels(): Label[]
+    {
+        if (availableLabels)
+        {
+            const byId = new Map(availableLabels.map(label => [label.id, label]));
+            return card.labelIds.map(id => byId.get(id)).filter((label): label is Label => Boolean(label));
+        }
+        return card.labelIds
+            .map(labelId => SaveLoadManager.getData().getLabel(selectedBoardId.value, labelId))
+            .filter((label): label is Label => Boolean(label));
+    }
 
     function displayCardDetails()
     {
+        if (onSelectCard)
+        {
+            onSelectCard();
+            return;
+        }
         selectedCardId.value = card.id;
     }
 
@@ -91,11 +114,11 @@
 
 <div class="cardContainer" tabindex="0"
      onclick={async () => {
-         if (hovering && shiftKeyPressed)
+         if (!readOnly && hovering && shiftKeyPressed)
          {
              const deleteCardFunction = () => {
                 SaveLoadManager.getData().deleteCard(selectedBoardId.value, card.id);
-                list = SaveLoadManager.getData().getList(selectedBoardId.value, list.id);
+                if (list) list = SaveLoadManager.getData().getList(selectedBoardId.value, list.id);
              };
 
              if (!SaveLoadManager.getData().showConfirmationPreferences.deleteCard)
@@ -119,6 +142,7 @@
          }
      }}
      oncontextmenu={e => {
+         if (readOnly || !list) return;
          e.preventDefault();
 
          mount(CardOptionsMenu, {
@@ -132,7 +156,7 @@
              intro: true
          });
      }}
-     class:deleteCard={hovering && shiftKeyPressed}
+     class:deleteCard={!readOnly && hovering && shiftKeyPressed}
      onkeydown={e => e.key === "Enter" && displayCardDetails()}
      onmouseenter={() => hovering = true}
      onmouseleave={() => hovering = false}
@@ -142,18 +166,25 @@
     {/if}
     <div class="nonCoverImageContainer">
         <div class="labels">
-            {#each card.labelIds.map(labelId => SaveLoadManager.getData().getLabel(selectedBoardId.value, labelId)).filter(label => !!label) as label}
+            {#each resolveLabels() as label}
                 {#key invalidateLabels.value}
-                    <span style="color: {label.titleColor}; background-color: {label.color}"
+                    <span style="color: {label.titleColor ?? '#ffffff'}; background-color: {label.color}"
                           class="{showLabelsText ? 'labelsWithText' : 'labelsWithoutText'}"
                           onclick={e => {
                               e.stopPropagation();
-                              SaveLoadManager.getData().showLabelsText = !SaveLoadManager.getData().showLabelsText;
-                              showLabelsText = SaveLoadManager.getData().showLabelsText;
+                              if (readOnly)
+                              {
+                                  showLabelsText = !showLabelsText;
+                              }
+                              else
+                              {
+                                  SaveLoadManager.getData().showLabelsText = !SaveLoadManager.getData().showLabelsText;
+                                  showLabelsText = SaveLoadManager.getData().showLabelsText;
+                              }
                           }}
                     >
                         {#if showLabelsText}
-                            {label.title}
+                            {label.title ?? ""}
                         {/if}
                     </span>
                 {/key}

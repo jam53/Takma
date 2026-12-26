@@ -116,7 +116,7 @@
         {:else}
             {#if filteredCards.length > 0}
                 <h5>
-                    {I18n.t("cards")}
+                    {I18n.t("cards").toUpperCase()}
                 </h5>
                 <div class="items">
                     {#each showAllMatchedCards ? filteredCards : filteredCards.slice(0, CARDS_SHOWN_BY_DEFAULT) as card (card.card.id)}
@@ -166,7 +166,7 @@
             {/if}
             {#if filteredBoards.length > 0}
                 <h5>
-                    {I18n.t("boards")}
+                    {I18n.t("boards").toUpperCase()}
                 </h5>
                 <div class="items">
                     {#each filteredBoards as board}

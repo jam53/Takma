@@ -169,10 +169,74 @@
             else itemsByDate.set(dateKey, [entry]);
         }
 
-        // Fold in preserved creation timestamps of deleted boards/lists/cards/checklists
+        // Fold in preserved creation timestamps of permanently deleted items
         for (const deletedTs of data.deletedActivityTimestamps ?? [])
         {
             recordTimestampOnly(deletedTs);
+        }
+
+        // Also fold in items currently sitting in the recycle bin so historical stats stay continuous
+        // without double-counting if an item is later restored or permanently deleted.
+        let trashedChecklists = 0;
+        let trashedTodos = 0;
+        let trashedWords = 0;
+
+        function recordTrashedCard(card: {creationDate: number; title: string; description: string; checklists?: {creationDate: number; title: string; todos?: {content: string}[]}[]})
+        {
+            recordTimestampOnly(card.creationDate);
+            trashedWords += TakmaData.countWords(card.title) + TakmaData.countWords(card.description);
+            for (const checklist of card.checklists ?? [])
+            {
+                recordTimestampOnly(checklist.creationDate);
+                trashedChecklists++;
+                trashedWords += TakmaData.countWords(checklist.title);
+                for (const todo of checklist.todos ?? [])
+                {
+                    trashedTodos++;
+                    trashedWords += TakmaData.countWords(todo.content);
+                }
+            }
+        }
+
+        for (const trashed of data.trash ?? [])
+        {
+            if (trashed.type === "board")
+            {
+                recordTimestampOnly(trashed.board.creationDate);
+                trashedWords += TakmaData.countWords(trashed.board.title);
+                for (const list of trashed.board.lists)
+                {
+                    recordTimestampOnly(list.creationDate);
+                    trashedWords += TakmaData.countWords(list.title);
+                    for (const card of list.cards) recordTrashedCard(card);
+                }
+            }
+            else if (trashed.type === "list")
+            {
+                recordTimestampOnly(trashed.list.creationDate);
+                trashedWords += TakmaData.countWords(trashed.list.title);
+                for (const card of trashed.list.cards) recordTrashedCard(card);
+            }
+            else if (trashed.type === "card")
+            {
+                recordTrashedCard(trashed.card);
+            }
+            else if (trashed.type === "checklist")
+            {
+                recordTimestampOnly(trashed.checklist.creationDate);
+                trashedChecklists++;
+                trashedWords += TakmaData.countWords(trashed.checklist.title);
+                for (const todo of trashed.checklist.todos ?? [])
+                {
+                    trashedTodos++;
+                    trashedWords += TakmaData.countWords(todo.content);
+                }
+            }
+            else if (trashed.type === "todo")
+            {
+                trashedTodos++;
+                trashedWords += TakmaData.countWords(trashed.todo.content);
+            }
         }
 
         const boardCardCounts: {id: string; title: string; count: number; archived: boolean}[] = [];
@@ -414,11 +478,11 @@
         const deletedCards = Math.max(0, data.totalCardsCreated - currentCards);
         const lifecycleTotal = Math.max(data.totalCardsCreated, currentCards);
 
-        const deletedChecklists = data.deletedChecklistsCount ?? 0;
+        const deletedChecklists = (data.deletedChecklistsCount ?? 0) + trashedChecklists;
         const totalChecklists = currentChecklists + deletedChecklists;
 
         const openTodos = Math.max(0, currentTodos - completedTodos);
-        const deletedTodos = data.deletedTodosCount ?? 0;
+        const deletedTodos = (data.deletedTodosCount ?? 0) + trashedTodos;
         const todoLifecycleTotal = currentTodos + deletedTodos;
 
         // Cumulative growth curve (sampled up to 48 evenly spaced points from first item to today)
@@ -570,7 +634,7 @@
             deletedTodos,
             todoLifecycleTotal,
             totalAttachments,
-            totalWords: currentAllWords + (data.deletedWordsWritten ?? 0),
+            totalWords: currentAllWords + (data.deletedWordsWritten ?? 0) + trashedWords,
             cardsWithCoverImage,
             avgCardsPerBoard: totalBoardsCount > 0 ? (currentCards / totalBoardsCount).toFixed(1) : "0",
             avgCardsPerList: currentLists > 0 ? (currentCards / currentLists).toFixed(1) : "0",
@@ -792,9 +856,9 @@
     {
         switch (kind)
         {
-            case "board": return I18n.t("boardName");
-            case "list": return I18n.t("listTitle");
-            case "card": return I18n.t("cardTitle");
+            case "board": return I18n.t("board");
+            case "list": return I18n.t("list");
+            case "card": return I18n.t("card");
             case "checklist": return I18n.t("checklist");
         }
     }

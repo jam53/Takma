@@ -255,6 +255,7 @@
         {
             await SaveLoadManager.loadSaveFileFromDisk();
             SaveLoadManager.getData().applyAppearanceSettings();
+            await SaveLoadManager.getData().purgeExpiredTrash();
             return true;
         }
     }

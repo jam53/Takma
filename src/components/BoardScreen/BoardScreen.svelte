@@ -127,6 +127,22 @@
         lists = SaveLoadManager.getData().getBoard(selectedBoardId.value).lists;
     });
 
+    // Refresh lists/cards live when an item is restored into this board (e.g. Undo toast or Recycle bin)
+    $effect(() => {
+        const handleWorkspaceChanged = (event: Event) => {
+            const detail = (event as CustomEvent<{type: string; boardId?: string}>).detail;
+            if (!selectedBoardId.value) return;
+            if ((detail?.type === "lists" || detail?.type === "cards") && (!detail.boardId || detail.boardId === selectedBoardId.value))
+            {
+                const currentBoard = SaveLoadManager.getData().getBoard(selectedBoardId.value);
+                if (!currentBoard) return;
+                lists = currentBoard.lists.map(list => ({...list, cards: [...list.cards]}));
+            }
+        };
+        window.addEventListener("takma-workspace-changed", handleWorkspaceChanged);
+        return () => window.removeEventListener("takma-workspace-changed", handleWorkspaceChanged);
+    });
+
     // Gets called when the value of `listsSortOrder` changes.
     $effect(() => {
         lists = untrack(() => lists).sort(listsSortOrder.value);

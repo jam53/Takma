@@ -106,7 +106,7 @@ export async function startBoardScreenOnBoarding(currentBoardId: string, current
         {
             info("Exiting onboarding");
             SaveLoadManager.getData().onboardingCompleted = true; // Even if the user exits the onboarding process prematurely, mark it as complete in the savefile to prevent it from starting automatically at the next startup
-            await SaveLoadManager.getData().deleteBoard(currentBoardId); // Delete the board that was created during the onboarding
+            await SaveLoadManager.getData().deleteBoard(currentBoardId, true); // Permanently delete the demo board created during onboarding
             returnToWelcomeScreen();
         }
     }).start();
@@ -143,7 +143,7 @@ export async function startCardDetailsScreenOnBoarding(currentBoardId: string)
     }).onExit(async () => {
         info("Exiting onboarding");
         SaveLoadManager.getData().onboardingCompleted = true;
-        await SaveLoadManager.getData().deleteBoard(currentBoardId); // Delete the board that was created during the onboarding
+        await SaveLoadManager.getData().deleteBoard(currentBoardId, true); // Permanently delete the demo board created during onboarding
         canExit = true;
         await relaunch(); //Relaunch Takma. We could in theory also just refresh the front-end AKA webview using `location.reload()` or `returnToWelcomeScreen()`. However, if we do that the title bar and navbar get rendered on top of each other for some reason
     }).start();

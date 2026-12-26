@@ -17,6 +17,7 @@
     "fs:allow-remove",
     "fs:allow-rename",
     "fs:allow-exists",
+    "fs:allow-stat",
     "fs:allow-write-text-file",
     "core:window:allow-toggle-maximize",
     {

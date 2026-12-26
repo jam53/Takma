@@ -1,7 +1,8 @@
 <script lang="ts">
     import {imageExtensions} from "../../scripts/TakmaDataFolderIO";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
-    import {exists, remove} from "@tauri-apps/plugin-fs";
+    import {selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
+    import {exists} from "@tauri-apps/plugin-fs";
     import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
     import {toast} from "svelte-sonner";
     import {I18n} from "../../scripts/I18n/I18n";
@@ -13,8 +14,8 @@
 
     interface Props {
         attachments: string[];
-        addAttachmentFunction: Function;
-        focusOnCardDetailsFunction: Function;
+        addAttachmentFunction?: Function;
+        focusOnCardDetailsFunction?: Function;
         isCardFullscreen: boolean;
         readOnly?: boolean;
         attachmentsTitle?: string;
@@ -22,8 +23,8 @@
 
     let {
         attachments = $bindable(),
-        addAttachmentFunction,
-        focusOnCardDetailsFunction,
+        addAttachmentFunction = () => {},
+        focusOnCardDetailsFunction = () => {},
         isCardFullscreen,
         readOnly = false,
         attachmentsTitle = undefined,
@@ -72,16 +73,17 @@
 
     async function deleteAttachment(pathToFile: string)
     {
-        const deleteAttachmentFunction = async () => {
-            await remove(await join(SaveLoadManager.getSaveDirectoryPath(), pathToFile));
+        const deleteAttachmentFunction = () => {
+            const originalIndex = attachments.indexOf(pathToFile);
             attachments = attachments.filter(attachment => attachment !== pathToFile);
+            SaveLoadManager.getData().trashAttachment(selectedBoardId.value, selectedCardId.value, pathToFile, originalIndex === -1 ? 0 : originalIndex);
 
             focusOnCardDetailsFunction(); // If we don't focus on the `CardDetails` component after the user interacted with this `Attachments` component. The `CardDetails` component won't register any keyboard shortcuts like "Esc", since it wouldn't be focussed.
         }
 
         if (!SaveLoadManager.getData().showConfirmationPreferences.deleteAttachment)
         {
-            await deleteAttachmentFunction();
+            deleteAttachmentFunction();
         }
         else
         {
@@ -90,7 +92,7 @@
             if (await popup.getAnswer() === true)
             {
                 await SaveLoadManager.getData().updateConfirmationPreference("deleteAttachment", popup.getShowConfirmationAgain());
-                await deleteAttachmentFunction();
+                deleteAttachmentFunction();
             }
         }
     }

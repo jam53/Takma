@@ -97,6 +97,87 @@ export interface ShowConfirmationPreferences
     deleteCoverImage: boolean;
 }
 
+export type TrashedItem =
+    | {
+        id: string;
+        type: "board";
+        deletedAt: number;
+        board: Board;
+        originalIndex: number;
+    }
+    | {
+        id: string;
+        type: "list";
+        deletedAt: number;
+        list: List;
+        originalBoardId: string;
+        originalBoardTitle: string;
+        originalIndex: number;
+        referencedLabels: Label[];
+    }
+    | {
+        id: string;
+        type: "card";
+        deletedAt: number;
+        card: Card;
+        originalBoardId: string;
+        originalBoardTitle: string;
+        originalListId: string;
+        originalListTitle: string;
+        originalIndex: number;
+        referencedLabels: Label[];
+    }
+    | {
+        id: string;
+        type: "checklist";
+        deletedAt: number;
+        checklist: Checklist;
+        originalBoardId: string;
+        originalBoardTitle: string;
+        originalListId: string;
+        originalListTitle: string;
+        originalCardId: string;
+        originalCardTitle: string;
+        originalIndex: number;
+    }
+    | {
+        id: string;
+        type: "todo";
+        deletedAt: number;
+        todo: TodoItem;
+        originalBoardId: string;
+        originalBoardTitle: string;
+        originalListId: string;
+        originalListTitle: string;
+        originalCardId: string;
+        originalCardTitle: string;
+        originalChecklistId: string;
+        originalChecklistTitle: string;
+        originalIndex: number;
+    }
+    | {
+        id: string;
+        type: "attachment";
+        deletedAt: number;
+        filePath: string;
+        fileName: string;
+        originalBoardId: string;
+        originalBoardTitle: string;
+        originalListId: string;
+        originalListTitle: string;
+        originalCardId: string;
+        originalCardTitle: string;
+        originalIndex: number;
+    };
+
+export type RestoreTrashedItemResult =
+    | {status: "restored"; boardId: string; listId?: string; cardId?: string}
+    | {status: "notFound"}
+    | {status: "missingBoard"; originalBoardInTrash: boolean}
+    | {status: "missingList"; boardId: string; originalListInTrash: boolean}
+    | {status: "missingCard"; boardId: string; listId: string; originalCardInTrash: boolean}
+    | {status: "missingChecklist"; boardId: string; listId: string; cardId: string; originalChecklistInTrash: boolean};
+
 /**
  * Duplicates a card object
  * @param card The card object that should be duplicated

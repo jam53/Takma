@@ -16,6 +16,7 @@
     import DueDatesOverviewPopup from "../WelcomeScreen/DueDatesOverviewPopup.svelte";
     import PopupWindow from "../PopupWindow.svelte";
     import Settings from "../Settings.svelte";
+    import RecycleBin from "../RecycleBin.svelte";
     import {open} from "@tauri-apps/plugin-shell"
     import {mount} from "svelte";
     import OrderListsMenu from "./OrderListsMenu.svelte";
@@ -23,11 +24,26 @@
     import {scale} from "svelte/transition";
 
     let showNonEssentialButtons = $state(false); // Set through `$effect` below
+    let isDarkTheme = $state(isSaveLocationSet.value ? SaveLoadManager.getData().darkTheme : true);
+
     $effect(() => {
         selectedBoardId.value; // Runs this $effect when the value of this variable changes
 
         showNonEssentialButtons = !SaveLoadManager.getData().onboardingCompleted; // Certain non-essential buttons are part of the onboarding process, therefore in case the onboarding hasn't been completed yet we should show all buttons. Otherwise if the user already completed the onboarding, hide non-essential buttons by default
-    })
+    });
+
+    // Keep svelte-sonner Toaster synced with the live color theme without remounting on board/card navigation
+    // (remounting on navigation would wipe out Undo toasts immediately after deleting a card or board).
+    $effect(() => {
+        const syncTheme = () => {
+            const attr = document.documentElement.getAttribute("data-theme");
+            if (attr) isDarkTheme = attr !== "light";
+        };
+        syncTheme();
+        const observer = new MutationObserver(syncTheme);
+        observer.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+        return () => observer.disconnect();
+    });
 </script>
 
 <div class="containingDiv">
@@ -102,6 +118,12 @@
                     >
                         <svg style="fill: currentColor" stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke-linecap="round" stroke-miterlimit="10" stroke-width="40" d="M160 164s1.44-33 33.54-59.46C212.6 88.83 235.49 84.28 256 84c18.73-.23 35.47 2.94 45.48 7.82C318.59 100.2 352 120.6 352 164c0 45.67-29.18 66.37-62.35 89.18S248 298.36 248 324"></path><circle cx="248" cy="399.99" r="32"></circle></svg>
                     </button>
+                    <!-- Recycle bin button -->
+                    <button id="recycleBinButton" class="navbarButton filledButton" title={I18n.t("recycleBin")} in:scale
+                            onclick={() => mount(RecycleBin, {target: document.body, intro: true})}
+                    >
+                        <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="-1 -2.5 26 29" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M16.5 4.478v.227a48.816 48.816 0 013.878.512.75.75 0 11-.256 1.478l-.209-.035-1.005 13.07a3 3 0 01-2.991 2.77H8.084a3 3 0 01-2.991-2.77L4.087 6.66l-.209.035a.75.75 0 01-.256-1.478A48.567 48.567 0 017.5 4.705v-.227c0-1.564 1.213-2.9 2.816-2.951a52.662 52.662 0 013.369 0c1.603.051 2.815 1.387 2.815 2.951zm-6.136-1.452a51.196 51.196 0 013.273 0C14.39 3.05 15 3.684 15 4.478v.113a49.488 49.488 0 00-6 0v-.113c0-.794.609-1.428 1.364-1.452zm-.355 5.945a.75.75 0 10-1.5.058l.347 9a.75.75 0 101.499-.058l-.346-9zm5.48.058a.75.75 0 10-1.498-.058l-.347 9a.75.75 0 001.5.058l.345-9z" clip-rule="evenodd"/></svg>
+                    </button>
                     <!-- Settings button -->
                     <button id="settingsButton" class="navbarButton filledButton" title={I18n.t("settings")} in:scale
                             onclick={() => mount(Settings, {target: document.body, intro: true})}
@@ -162,10 +184,7 @@
         <ThemeToggleButton/>
     </div>
 </div>
-{#key [selectedBoardId.value, selectedCardId.value]}
-    <!--This makes it so that if the user toggles the color theme. The toast will use the correct color. Now this change will only be reflected if either the selected board/card changes. This is the best we can do, since we can't listen for a color theme changed event-->
-    <Toaster richColors theme={document.documentElement.style.getPropertyValue("color-scheme")}/>
-{/key}
+<Toaster richColors theme={isDarkTheme ? "dark" : "light"}/>
 
 <style>
     .containingDiv {

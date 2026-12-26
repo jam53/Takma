@@ -46,6 +46,25 @@
         card = SaveLoadManager.getData().getCard(selectedBoardId.value, selectedCardId.value);
     });
 
+    // Sync checklists & attachments live if the user clicks Undo or restores into this open card
+    $effect(() => {
+        const handleWorkspaceChanged = (event: Event) => {
+            const detail = (event as CustomEvent<{type: string; boardId?: string; cardId?: string}>).detail;
+            if (!card || !selectedBoardId.value || !selectedCardId.value) return;
+            if (detail?.type === "cards" && detail.cardId === selectedCardId.value)
+            {
+                const freshCard = SaveLoadManager.getData().getCard(selectedBoardId.value, selectedCardId.value);
+                if (freshCard)
+                {
+                    card.checklists = JSON.parse(JSON.stringify(freshCard.checklists));
+                    card.attachments = [...freshCard.attachments];
+                }
+            }
+        };
+        window.addEventListener("takma-workspace-changed", handleWorkspaceChanged);
+        return () => window.removeEventListener("takma-workspace-changed", handleWorkspaceChanged);
+    });
+
     let showPlainTextEditor: boolean = $state(false); // Used to define if the rendered Markdown editor should be displayed or the plain text editor for the card's description
 
     $effect(() =>

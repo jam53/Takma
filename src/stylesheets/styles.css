@@ -145,3 +145,21 @@ html[data-theme="dark"] {
 .introjs-tooltip {
     max-width: 350px !important;
 }
+
+/* Match svelte-sonner toasts and action buttons (e.g. Undo) with Takma's theme and button style */
+[data-sonner-toaster] {
+    --normal-bg: var(--background-color) !important;
+    --normal-border: var(--border) !important;
+    --normal-text: var(--main-text) !important;
+}
+
+[data-sonner-toast][data-styled='true'] [data-button] {
+    background: var(--border) !important;
+    color: var(--main-text) !important;
+    transition: background-color 0.2s !important;
+}
+
+[data-sonner-toast][data-styled='true'] [data-button]:hover {
+    background: var(--unselected-button) !important;
+    color: var(--main-text) !important;
+}
