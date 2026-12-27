@@ -3,7 +3,7 @@
     import WelcomeScreen from "./components/WelcomeScreen/WelcomeScreen.svelte";
     import {SaveLoadManager} from "./scripts/SaveLoad/SaveLoadManager";
     import NavBar from "./components/NavBar/NavBar.svelte";
-    import {isSaveLocationSet, selectedBoardId, selectedCardId} from "./scripts/Stores.svelte.js";
+    import {boardTransition, isSaveLocationSet, selectedBoardId, selectedCardId} from "./scripts/Stores.svelte.js";
     import BoardScreen from "./components/BoardScreen/BoardScreen.svelte";
     import type {Board} from "./scripts/Board";
     import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
@@ -16,7 +16,7 @@
     import {convertFileSrc, invoke} from "@tauri-apps/api/core";
     import {join} from "@tauri-apps/api/path";
     import {toast} from "svelte-sonner";
-    import {mount} from "svelte";
+    import {mount, tick, untrack} from "svelte";
     import {debug, error, info, warn} from "@tauri-apps/plugin-log";
     import {getVersion} from "@tauri-apps/api/app";
     import {build} from "../package.json";
@@ -24,33 +24,292 @@
 
     const appWindow = getCurrentWebviewWindow();
 
-    /**
-     * Sets the background image of the body to the image of the selected board
-     */
-    $effect(async () => {
-        if (!isSaveLocationSet.value)
-        {
-            await info("No save file has been set");
-            document.body.style.backgroundImage = `url('${paintDrops.replace(/'/g, "\\'")}')`;
-            document.body.style.backgroundColor = `transparent`;
-        }
-        else if (selectedBoardId.value !== "")
-        {
-            const board: Board = SaveLoadManager.getData().getBoard(selectedBoardId.value);
-            const imgUrl: string = convertFileSrc(await join(SaveLoadManager.getSaveDirectoryPath(), board.backgroundImagePath));
+    let overlayVisible = $state(false);
+    let overlaySrc = $state("");
+    let overlayStyle = $state("");
+    let overlayFadingOut = $state(false);
+    let welcomeReceding = $state(false);
 
-            // Set the background image only if the current boardId hasn't changed during the image loading process.
-            //Otherwise it's possible that the user opened a board and quickly went back to the welcome screen. In that case we would set the backgroundImage to "" in the `else` below. And then once the backgroundImage of the previous subscribe event loaded in, we would set the background image. Causing us to see the backgroundImage of the board on the welcomescreen. We avoid this by checking whether or not the board is still selected once the image has actually been loaded.
-            if (selectedBoardId.value === selectedBoardId.value)
-            {
-                document.body.style.backgroundImage = `url('${imgUrl.replace(/'/g, "\\'")}')`;
-                document.body.style.backgroundColor = `transparent`;
-            }
+    let previousBoardId = "";
+    let lastBoardBgUrl = "";
+    let transitionToken = 0;
+    let transitionTimers: ReturnType<typeof setTimeout>[] = [];
+
+    function scheduleTransitionTimeout(fn: () => void, ms: number)
+    {
+        const id = setTimeout(fn, ms);
+        transitionTimers.push(id);
+    }
+
+    function clearTransitionTimers()
+    {
+        for (const id of transitionTimers) clearTimeout(id);
+        transitionTimers = [];
+    }
+
+    function extractLiveBodyBackgroundUrl(): string
+    {
+        const raw = document.body.style.backgroundImage;
+        const match = raw.match(/url\(["']?(.*?)["']?\)/);
+        return match?.[1] || lastBoardBgUrl;
+    }
+
+    function setBodyBackgroundImmediately(imgUrl: string)
+    {
+        const prevTransition = document.body.style.transition;
+        document.body.style.transition = "none";
+        if (imgUrl)
+        {
+            document.body.style.backgroundImage = `url('${imgUrl.replace(/'/g, "\\'")}')`;
+            document.body.style.backgroundColor = "transparent";
         }
         else
         {
             document.body.style.backgroundImage = "";
-            document.body.style.backgroundColor = `var(--background-color)`;
+            document.body.style.backgroundColor = "var(--background-color)";
+        }
+        document.body.getBoundingClientRect();
+        document.body.style.transition = prevTransition;
+    }
+
+    async function runOpenBoardTransition(boardId: string, rect: {top: number; left: number; width: number; height: number}, thumbnailSrc: string)
+    {
+        const token = ++transitionToken;
+        clearTransitionTimers();
+
+        const board = SaveLoadManager.getData().getBoard(boardId);
+        if (!board)
+        {
+            selectedBoardId.value = boardId;
+            return;
+        }
+
+        boardTransition.active = true;
+        boardTransition.phase = "opening";
+        boardTransition.boardId = boardId;
+        boardTransition.hiddenBoardId = boardId;
+        boardTransition.suppressButtonIntro = false;
+
+        overlaySrc = thumbnailSrc;
+        overlayFadingOut = false;
+        welcomeReceding = false;
+        overlayStyle = `top: ${rect.top}px; left: ${rect.left}px; width: ${rect.width}px; height: ${rect.height}px; border-radius: 5px; transition: none;`;
+        overlayVisible = true;
+
+        // Preload and off-thread decode the full-res wallpaper so it never blocks the expand animation
+        let decodedFullUrl: string | null = null;
+        let hasHandedOffToBody = false;
+        void (async () => {
+            if (!board.backgroundImagePath) return;
+            const fullUrl = convertFileSrc(await join(SaveLoadManager.getSaveDirectoryPath(), board.backgroundImagePath));
+            const img = new Image();
+            img.src = fullUrl;
+            try
+            {
+                await img.decode();
+            }
+            catch
+            {
+                // Fall back to using the URL even if decode() rejects (e.g. animated/unsupported format)
+            }
+            if (token !== transitionToken) return;
+            decodedFullUrl = fullUrl;
+            if (hasHandedOffToBody && selectedBoardId.value === boardId)
+            {
+                lastBoardBgUrl = fullUrl;
+                setBodyBackgroundImmediately(fullUrl);
+            }
+        })();
+
+        // Double rAF guarantees the browser paints the initial button rect before transitioning
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                if (token !== transitionToken) return;
+                welcomeReceding = true;
+                overlayStyle = "top: 0px; left: 0px; width: 100vw; height: 100vh; border-radius: 0px; transition: top 260ms cubic-bezier(0.22, 1, 0.36, 1), left 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);";
+            });
+        });
+
+        // Once the expand lands, hand off the background and mount BoardScreen so DOM/image work never stalls mid-flight
+        scheduleTransitionTimeout(() => {
+            if (token !== transitionToken) return;
+            hasHandedOffToBody = true;
+            lastBoardBgUrl = decodedFullUrl ?? thumbnailSrc;
+            setBodyBackgroundImmediately(lastBoardBgUrl);
+            selectedBoardId.value = boardId;
+            welcomeReceding = false;
+
+            requestAnimationFrame(() => {
+                if (token !== transitionToken) return;
+                overlayVisible = false;
+                boardTransition.active = false;
+                boardTransition.phase = "idle";
+                boardTransition.boardId = "";
+                boardTransition.hiddenBoardId = "";
+            });
+        }, 270);
+    }
+
+    async function runCloseBoardTransition(closingBoardId: string, bgUrl: string)
+    {
+        const token = ++transitionToken;
+        clearTransitionTimers();
+
+        boardTransition.active = true;
+        boardTransition.phase = "closing";
+        boardTransition.boardId = closingBoardId;
+        boardTransition.hiddenBoardId = closingBoardId;
+        boardTransition.suppressButtonIntro = true;
+
+        overlaySrc = bgUrl;
+        overlayFadingOut = false;
+        overlayStyle = "top: 0px; left: 0px; width: 100vw; height: 100vh; border-radius: 0px; transition: none;";
+        overlayVisible = true;
+
+        setBodyBackgroundImmediately("");
+
+        // Wait for WelcomeScreen and its BoardButtons to render so we can measure the target rect
+        await tick();
+        requestAnimationFrame(() => {
+            if (token !== transitionToken) return;
+            const targetEl = document.querySelector<HTMLElement>(`[data-board-id="${CSS.escape(closingBoardId)}"]`);
+            const rect = targetEl?.getBoundingClientRect();
+            const isTargetVisible = Boolean(
+                rect &&
+                rect.width > 0 &&
+                rect.height > 0 &&
+                rect.bottom > 0 &&
+                rect.top < window.innerHeight &&
+                rect.right > 0 &&
+                rect.left < window.innerWidth
+            );
+
+            if (isTargetVisible && rect)
+            {
+                overlayStyle = `top: ${rect.top}px; left: ${rect.left}px; width: ${rect.width}px; height: ${rect.height}px; border-radius: 5px; transition: top 280ms cubic-bezier(0.22, 1, 0.36, 1), left 280ms cubic-bezier(0.22, 1, 0.36, 1), width 280ms cubic-bezier(0.22, 1, 0.36, 1), height 280ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 80ms ease-out;`;
+
+                scheduleTransitionTimeout(() => {
+                    if (token !== transitionToken) return;
+                    boardTransition.hiddenBoardId = "";
+                    overlayFadingOut = true;
+                }, 240);
+
+                scheduleTransitionTimeout(() => {
+                    if (token !== transitionToken) return;
+                    overlayVisible = false;
+                    overlayFadingOut = false;
+                    boardTransition.active = false;
+                    boardTransition.phase = "idle";
+                    boardTransition.boardId = "";
+                    boardTransition.suppressButtonIntro = false;
+                }, 330);
+            }
+            else
+            {
+                boardTransition.hiddenBoardId = "";
+                overlayStyle = "top: 0px; left: 0px; width: 100vw; height: 100vh; border-radius: 0px; transition: opacity 180ms ease-out;";
+                requestAnimationFrame(() => {
+                    if (token !== transitionToken) return;
+                    overlayFadingOut = true;
+                });
+                scheduleTransitionTimeout(() => {
+                    if (token !== transitionToken) return;
+                    overlayVisible = false;
+                    overlayFadingOut = false;
+                    boardTransition.active = false;
+                    boardTransition.phase = "idle";
+                    boardTransition.boardId = "";
+                    boardTransition.suppressButtonIntro = false;
+                }, 200);
+            }
+        });
+    }
+
+    // Trigger expand transition when a BoardButton is clicked
+    $effect(() => {
+        const pending = boardTransition.pendingOpen;
+        if (!pending) return;
+        untrack(() => {
+            boardTransition.pendingOpen = null;
+            void runOpenBoardTransition(pending.boardId, pending.rect, pending.thumbnailSrc);
+        });
+    });
+
+    /**
+     * Sets the background image of the body to the image of the selected board
+     * and plays the shrink transition when returning from a board to the welcome screen.
+     */
+    $effect(() => {
+        const saveSet = isSaveLocationSet.value;
+        const currentBoardId = selectedBoardId.value;
+        const prevId = previousBoardId;
+        previousBoardId = currentBoardId;
+
+        if (!saveSet)
+        {
+            untrack(() => {
+                clearTransitionTimers();
+                overlayVisible = false;
+                boardTransition.active = false;
+                boardTransition.phase = "idle";
+                boardTransition.hiddenBoardId = "";
+                boardTransition.suppressButtonIntro = false;
+            });
+            void info("No save file has been set");
+            document.body.style.backgroundImage = `url('${paintDrops.replace(/'/g, "\\'")}')`;
+            document.body.style.backgroundColor = `transparent`;
+        }
+        else if (currentBoardId !== "")
+        {
+            // If an open-board expand transition is handling this board, let it hand off the background when it lands
+            const isHandledByOpenTransition = untrack(
+                () => boardTransition.phase === "opening" && boardTransition.boardId === currentBoardId
+            );
+            if (isHandledByOpenTransition) return;
+
+            // Cancel any in-flight close transition if a board is opened via search/deep link/etc.
+            untrack(() => {
+                if (boardTransition.active)
+                {
+                    transitionToken++;
+                    clearTransitionTimers();
+                    overlayVisible = false;
+                    boardTransition.active = false;
+                    boardTransition.phase = "idle";
+                    boardTransition.hiddenBoardId = "";
+                    boardTransition.suppressButtonIntro = false;
+                }
+            });
+
+            void (async () => {
+                const board: Board = SaveLoadManager.getData().getBoard(currentBoardId);
+                if (!board) return;
+                const imgUrl: string = convertFileSrc(await join(SaveLoadManager.getSaveDirectoryPath(), board.backgroundImagePath));
+
+                // Set the background image only if the current boardId hasn't changed during the image loading process.
+                if (selectedBoardId.value === currentBoardId)
+                {
+                    lastBoardBgUrl = imgUrl;
+                    document.body.style.backgroundImage = `url('${imgUrl.replace(/'/g, "\\'")}')`;
+                    document.body.style.backgroundColor = `transparent`;
+                }
+            })();
+        }
+        else
+        {
+            const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const liveBgUrl = extractLiveBodyBackgroundUrl();
+            if (prevId !== "" && liveBgUrl && !prefersReducedMotion)
+            {
+                untrack(() => {
+                    void runCloseBoardTransition(prevId, liveBgUrl);
+                });
+            }
+            else
+            {
+                document.body.style.backgroundImage = "";
+                document.body.style.backgroundColor = `var(--background-color)`;
+            }
         }
     });
 
@@ -287,11 +546,17 @@
         <ChooseSaveLocationScreen/>
     {:else}
         {#if selectedBoardId.value === ""}
-            <div class="scroll-container">
+            <div class="scroll-container" class:welcomeReceding>
                 <!--If we also want to be able to scroll on the board screen, we should ideally place it in this div. But we don't want that; we only want to be able to scroll in the lists, not the entire board screen itself.-->
                 <WelcomeScreen/>
             </div>
-        {:else}
+        {/if}
+        {#if overlayVisible}
+            <div class="boardTransitionOverlay" class:fadingOut={overlayFadingOut} style={overlayStyle}>
+                <img class="boardTransitionImg" src={overlaySrc} alt=""/>
+            </div>
+        {/if}
+        {#if selectedBoardId.value !== ""}
             <BoardScreen/>
         {/if}
     {/if}
@@ -312,6 +577,37 @@
     .scroll-container {
         height: 100%;
         position: relative;
+        z-index: 0;
         overflow: scroll;
+        transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .scroll-container.welcomeReceding {
+        opacity: 0.25;
+        transform: scale(0.985);
+        pointer-events: none;
+    }
+
+    .boardTransitionOverlay {
+        position: fixed;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+        will-change: top, left, width, height, border-radius, opacity;
+        opacity: 1;
+    }
+
+    .boardTransitionOverlay.fadingOut {
+        opacity: 0;
+    }
+
+    .boardTransitionImg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center center;
+        display: block;
     }
 </style>

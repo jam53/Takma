@@ -27,3 +27,26 @@ export const copiedBoard: { value: Board | null } = $state({value: null}); //Con
 export const invalidateLabels: { value: boolean } = $state({value: false}); //This is used in conjunction with the `{#key}` attribute to forcibly rerender labels when either their color and/or text changed. The actual boolean value (true/false) is irrelevant. Changing the value (toggling between true and false) invalidates the `{#key}` attribute, which in turn triggers a re-render of the labels.
 export const listsSortOrder: { value: (a: List, b: List) => number } = $state({value: (a, b) => 0}); // Defines the function that should be used to sort the lists on the board screen. The default value makes it so the order of the lists remains unchanged.
 export const isSaveLocationSet: { value: boolean } = $state({value: !(localStorage.getItem("saveDirectoryPath") === null)}); // `true` if the user has selected a save location; `false` otherwise. This is also set to `false` when the user decides to change the existing save location. Doing so re-triggers the "choose save location" screen, even if a save file already exists at the old (soon-to-be-replaced) location.
+
+export interface BoardTransitionRect {
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+}
+
+export const boardTransition: {
+    active: boolean;
+    phase: "idle" | "opening" | "closing";
+    boardId: string;
+    hiddenBoardId: string;
+    suppressButtonIntro: boolean;
+    pendingOpen: { boardId: string; rect: BoardTransitionRect; thumbnailSrc: string } | null;
+} = $state({
+    active: false,
+    phase: "idle",
+    boardId: "",
+    hiddenBoardId: "",
+    suppressButtonIntro: false,
+    pendingOpen: null,
+});

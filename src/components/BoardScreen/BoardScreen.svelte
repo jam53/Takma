@@ -268,7 +268,10 @@
             }
         }
     }
-    removeDanglingAttachments();
+    // Defer dangling-attachment disk cleanup slightly so filesystem scanning doesn't compete with the board opening animation.
+    setTimeout(() => {
+        if (selectedBoardId.value) void removeDanglingAttachments();
+    }, 500);
 
     let initialAmountOfLists = 0;
     $effect(() => {
@@ -328,6 +331,8 @@
 
 <style>
     .container {
+        position: relative;
+        z-index: 0;
         height: calc(100vh - 4px - 30px - 2em - (2 * 8px) + 0.5em); /* 100vh - the borderwidth in the `.bodyNotMaximized` styleclass in `index.html` - height title bar in the `.titlebar` styleclass in `index.html` - navbar height in the `.containingDiv` styleclass in `NavBar.svelte` - (2 * height of the scrollbar at the bottom) + extra padding */
         display: flex;
         overflow-x: scroll;

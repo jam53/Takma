@@ -1,7 +1,7 @@
 <script lang="ts">
     import takmaIcon from "../../images/Takma.svg"
     import ThemeToggleButton from "./ThemeToggleButton.svelte";
-    import {cardFilters, isSaveLocationSet, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
+    import {boardTransition, cardFilters, isSaveLocationSet, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
     import SearchBar from "./SearchBar.svelte";
     import DeleteBoardButton from "./DeleteBoardButton.svelte";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
@@ -25,6 +25,9 @@
 
     let showNonEssentialButtons = $state(false); // Set through `$effect` below
     let isDarkTheme = $state(isSaveLocationSet.value ? SaveLoadManager.getData().darkTheme : true);
+    const activeBoardId = $derived(
+        selectedBoardId.value || (boardTransition.phase === "opening" ? boardTransition.boardId : "")
+    );
 
     $effect(() => {
         selectedBoardId.value; // Runs this $effect when the value of this variable changes
@@ -46,7 +49,7 @@
     });
 </script>
 
-<div class="containingDiv">
+<div class="containingDiv" class:aboveBoardTransition={boardTransition.active}>
     <div class="leftSideContainer">
         {#if !isSaveLocationSet.value}
             <img src={jam54LogoMonochrome} alt="Jam54 Logo" style="height: 2.5em"/>
@@ -61,10 +64,10 @@
         {/if}
         {#if !isSaveLocationSet.value}
             <h1 style="color: white; font-family: Inter">Jam54</h1>
-        {:else if selectedBoardId.value === ""}
+        {:else if activeBoardId === ""}
             <h1>Takma</h1>
         {:else}
-            <input class="boardTitle" spellcheck="false" value={SaveLoadManager.getData().getBoard(selectedBoardId.value).title} oninput={e => SaveLoadManager.getData().setBoardTitle(selectedBoardId.value, e.target.value)}/>
+            <input class="boardTitle" spellcheck="false" value={SaveLoadManager.getData().getBoard(activeBoardId)?.title ?? ""} oninput={e => SaveLoadManager.getData().setBoardTitle(activeBoardId, e.target.value)}/>
         {/if}
     </div>
     <div class="rightSideContainer">
@@ -76,7 +79,7 @@
             >
                 <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372z"></path><path d="M686.7 638.6L544.1 535.5V288c0-4.4-3.6-8-8-8H488c-4.4 0-8 3.6-8 8v275.4c0 2.6 1.2 5 3.3 6.5l165.4 120.6c3.6 2.6 8.6 1.8 11.2-1.7l28.6-39c2.6-3.7 1.8-8.7-1.8-11.2z"></path></svg>
             </button>
-            {#if selectedBoardId.value === ""}
+            {#if activeBoardId === ""}
                 <!-- Order boards button -->
                 <button class="navbarButton unfilledButton" title={I18n.t("orderBoards")}
                     onclick={e => mount(OrderBoardsMenu, {props: {clickEvent: e}, target: document.body, intro: true })}
@@ -198,6 +201,11 @@
         transition: 0.4s;
 
         background: transparent;
+    }
+
+    .aboveBoardTransition {
+        position: relative;
+        z-index: 1;
     }
 
     .leftSideContainer {

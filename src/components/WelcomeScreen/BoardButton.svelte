@@ -4,7 +4,7 @@
     import {scale} from "svelte/transition";
     import {getThumbnail} from "../../scripts/ThumbnailGenerator";
     import BoardOptionsMenu from "./BoardOptionsMenu.svelte";
-    import {selectedBoardId} from "../../scripts/Stores.svelte.js";
+    import {boardTransition, selectedBoardId} from "../../scripts/Stores.svelte.js";
     import type {Board} from "../../scripts/Board";
 
     interface Props {
@@ -47,16 +47,31 @@
 </script>
 
 {#await (async () => await getThumbnail(image, 600))()}
-    <button class="boardButtons">
+    <button class="boardButtons"
+            data-board-id={board.id}
+            style:visibility={boardTransition.hiddenBoardId === board.id ? "hidden" : "visible"}
+    >
         <span class="loader"></span>
     </button>
 {:then imgSrc}
     <button
-        in:scale|global
+        in:scale|global={{duration: boardTransition.suppressButtonIntro ? 0 : 400}}
         class="boardButtons"
-        onclick={() => {
-            selectedBoardId.value = board.id;
-            SaveLoadManager.getData().setBoardLastOpenedTime(selectedBoardId.value);
+        data-board-id={board.id}
+        style:visibility={boardTransition.hiddenBoardId === board.id ? "hidden" : "visible"}
+        onclick={(e) => {
+            SaveLoadManager.getData().setBoardLastOpenedTime(board.id);
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+            {
+                selectedBoardId.value = board.id;
+                return;
+            }
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            boardTransition.pendingOpen = {
+                boardId: board.id,
+                rect: {top: rect.top, left: rect.left, width: rect.width, height: rect.height},
+                thumbnailSrc: imgSrc,
+            };
         }}
         oncontextmenu={e => {
             e.preventDefault();
