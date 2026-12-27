@@ -122,14 +122,19 @@
             });
         });
 
-        // Once the expand lands, hand off the background and mount BoardScreen so DOM/image work never stalls mid-flight
+        // Mount BoardScreen once the expanding tile covers ~90% of the viewport so lists flow right out of the expand
         scheduleTransitionTimeout(() => {
             if (token !== transitionToken) return;
+            selectedBoardId.value = boardId;
+            welcomeReceding = false;
+        }, 170);
+
+        // Once the expand lands, hand off the background seamlessly to document.body and remove the overlay
+        scheduleTransitionTimeout(() => {
+            if (token !== transitionToken || selectedBoardId.value !== boardId) return;
             hasHandedOffToBody = true;
             lastBoardBgUrl = decodedFullUrlOfBackgroundImage ?? thumbnailSource;
             setBodyBackgroundImmediately(lastBoardBgUrl);
-            selectedBoardId.value = boardId;
-            welcomeReceding = false;
 
             requestAnimationFrame(() => {
                 if (token !== transitionToken) return;
