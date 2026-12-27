@@ -41,7 +41,7 @@ export const boardTransition: {
     boardId: string;
     hiddenBoardId: string;
     suppressButtonIntro: boolean;
-    pendingOpen: { boardId: string; rect: BoardTransitionRect; thumbnailSrc: string } | null;
+    pendingOpen: { boardId: string; rect: BoardTransitionRect; thumbnailSource: string } | null;
 } = $state({
     active: false,
     phase: "idle",

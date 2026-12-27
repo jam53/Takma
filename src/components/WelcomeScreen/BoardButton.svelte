@@ -1,8 +1,9 @@
 <script lang="ts">
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
-    import {mount} from "svelte";
+    import {mount, onDestroy} from "svelte";
     import {scale} from "svelte/transition";
     import {getThumbnail} from "../../scripts/ThumbnailGenerator";
+    import {preloadBoardBackground} from "../../scripts/BoardBackgroundPreloader";
     import BoardOptionsMenu from "./BoardOptionsMenu.svelte";
     import {boardTransition, selectedBoardId} from "../../scripts/Stores.svelte.js";
     import type {Board} from "../../scripts/Board";
@@ -44,6 +45,24 @@
         e.preventDefault();
         e.stopPropagation();
     }
+
+    // Brief hover-intent delay so sweeping across boards does no work, while pausing to click pre-decodes the full-res wallpaper.
+    let hoverPreloadTimer: ReturnType<typeof setTimeout> | undefined;
+    function scheduleBackgroundPreload()
+    {
+        if (!image) return;
+        clearTimeout(hoverPreloadTimer);
+        hoverPreloadTimer = setTimeout(() => {
+            void preloadBoardBackground(image);
+        }, 70);
+    }
+
+    function cancelBackgroundPreload()
+    {
+        clearTimeout(hoverPreloadTimer);
+    }
+
+    onDestroy(cancelBackgroundPreload);
 </script>
 
 {#await (async () => await getThumbnail(image, 600))()}
@@ -59,7 +78,12 @@
         class="boardButtons"
         data-board-id={board.id}
         style:visibility={boardTransition.hiddenBoardId === board.id ? "hidden" : "visible"}
+        onmouseenter={scheduleBackgroundPreload}
+        onmouseleave={cancelBackgroundPreload}
+        onfocus={scheduleBackgroundPreload}
+        onblur={cancelBackgroundPreload}
         onclick={(e) => {
+            cancelBackgroundPreload();
             SaveLoadManager.getData().setBoardLastOpenedTime(board.id);
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
             {
@@ -70,7 +94,7 @@
             boardTransition.pendingOpen = {
                 boardId: board.id,
                 rect: {top: rect.top, left: rect.left, width: rect.width, height: rect.height},
-                thumbnailSrc: imgSrc,
+                thumbnailSource: imgSrc,
             };
         }}
         oncontextmenu={e => {

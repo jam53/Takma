@@ -13,19 +13,19 @@
     import {I18n} from "./scripts/I18n/I18n";
     import {listen} from "@tauri-apps/api/event";
     import PopupWindow from "./components/PopupWindow.svelte";
-    import {convertFileSrc, invoke} from "@tauri-apps/api/core";
-    import {join} from "@tauri-apps/api/path";
+    import {invoke} from "@tauri-apps/api/core";
     import {toast} from "svelte-sonner";
     import {mount, tick, untrack} from "svelte";
     import {debug, error, info, warn} from "@tauri-apps/plugin-log";
     import {getVersion} from "@tauri-apps/api/app";
     import {build} from "../package.json";
     import {platform} from "@tauri-apps/plugin-os";
+    import {getDecodedBoardBackgroundUrl, preloadBoardBackground} from "./scripts/BoardBackgroundPreloader";
 
     const appWindow = getCurrentWebviewWindow();
 
     let overlayVisible = $state(false);
-    let overlaySrc = $state("");
+    let overlayImageSource = $state("");
     let overlayStyle = $state("");
     let overlayFadingOut = $state(false);
     let welcomeReceding = $state(false);
@@ -72,7 +72,7 @@
         document.body.style.transition = prevTransition;
     }
 
-    async function runOpenBoardTransition(boardId: string, rect: {top: number; left: number; width: number; height: number}, thumbnailSrc: string)
+    async function runOpenBoardTransition(boardId: string, rect: {top: number; left: number; width: number; height: number}, thumbnailSource: string)
     {
         const token = ++transitionToken;
         clearTransitionTimers();
@@ -90,36 +90,28 @@
         boardTransition.hiddenBoardId = boardId;
         boardTransition.suppressButtonIntro = false;
 
-        overlaySrc = thumbnailSrc;
+        const cachedFullUrlOfBackgroundImage = getDecodedBoardBackgroundUrl(board.backgroundImagePath);
+        overlayImageSource = cachedFullUrlOfBackgroundImage ?? thumbnailSource;
         overlayFadingOut = false;
         welcomeReceding = false;
         overlayStyle = `top: ${rect.top}px; left: ${rect.left}px; width: ${rect.width}px; height: ${rect.height}px; border-radius: 5px; transition: none;`;
         overlayVisible = true;
 
-        // Preload and off-thread decode the full-res wallpaper so it never blocks the expand animation
-        let decodedFullUrl: string | null = null;
+        // If not already decoded on hover, pre-decode the full-res wallpaper off-thread (reusing any in-flight hover preload)
+        let decodedFullUrlOfBackgroundImage: string | null = cachedFullUrlOfBackgroundImage;
         let hasHandedOffToBody = false;
-        void (async () => {
-            if (!board.backgroundImagePath) return;
-            const fullUrl = convertFileSrc(await join(SaveLoadManager.getSaveDirectoryPath(), board.backgroundImagePath));
-            const img = new Image();
-            img.src = fullUrl;
-            try
-            {
-                await img.decode();
-            }
-            catch
-            {
-                // Fall back to using the URL even if decode() rejects (e.g. animated/unsupported format)
-            }
-            if (token !== transitionToken) return;
-            decodedFullUrl = fullUrl;
-            if (hasHandedOffToBody && selectedBoardId.value === boardId)
-            {
-                lastBoardBgUrl = fullUrl;
-                setBodyBackgroundImmediately(fullUrl);
-            }
-        })();
+        if (!cachedFullUrlOfBackgroundImage && board.backgroundImagePath)
+        {
+            void preloadBoardBackground(board.backgroundImagePath).then(fullUrl => {
+                if (token !== transitionToken || !fullUrl) return;
+                decodedFullUrlOfBackgroundImage = fullUrl;
+                if (hasHandedOffToBody && selectedBoardId.value === boardId)
+                {
+                    lastBoardBgUrl = fullUrl;
+                    setBodyBackgroundImmediately(fullUrl);
+                }
+            });
+        }
 
         // Double rAF guarantees the browser paints the initial button rect before transitioning
         requestAnimationFrame(() => {
@@ -134,7 +126,7 @@
         scheduleTransitionTimeout(() => {
             if (token !== transitionToken) return;
             hasHandedOffToBody = true;
-            lastBoardBgUrl = decodedFullUrl ?? thumbnailSrc;
+            lastBoardBgUrl = decodedFullUrlOfBackgroundImage ?? thumbnailSource;
             setBodyBackgroundImmediately(lastBoardBgUrl);
             selectedBoardId.value = boardId;
             welcomeReceding = false;
@@ -161,7 +153,7 @@
         boardTransition.hiddenBoardId = closingBoardId;
         boardTransition.suppressButtonIntro = true;
 
-        overlaySrc = bgUrl;
+        overlayImageSource = bgUrl;
         overlayFadingOut = false;
         overlayStyle = "top: 0px; left: 0px; width: 100vw; height: 100vh; border-radius: 0px; transition: none;";
         overlayVisible = true;
@@ -231,7 +223,7 @@
         if (!pending) return;
         untrack(() => {
             boardTransition.pendingOpen = null;
-            void runOpenBoardTransition(pending.boardId, pending.rect, pending.thumbnailSrc);
+            void runOpenBoardTransition(pending.boardId, pending.rect, pending.thumbnailSource);
         });
     });
 
@@ -284,10 +276,10 @@
             void (async () => {
                 const board: Board = SaveLoadManager.getData().getBoard(currentBoardId);
                 if (!board) return;
-                const imgUrl: string = convertFileSrc(await join(SaveLoadManager.getSaveDirectoryPath(), board.backgroundImagePath));
+                const imgUrl: string = await preloadBoardBackground(board.backgroundImagePath);
 
                 // Set the background image only if the current boardId hasn't changed during the image loading process.
-                if (selectedBoardId.value === currentBoardId)
+                if (selectedBoardId.value === currentBoardId && imgUrl)
                 {
                     lastBoardBgUrl = imgUrl;
                     document.body.style.backgroundImage = `url('${imgUrl.replace(/'/g, "\\'")}')`;
@@ -553,7 +545,7 @@
         {/if}
         {#if overlayVisible}
             <div class="boardTransitionOverlay" class:fadingOut={overlayFadingOut} style={overlayStyle}>
-                <img class="boardTransitionImg" src={overlaySrc} alt=""/>
+                <img class="boardTransitionImg" src={overlayImageSource} alt=""/>
             </div>
         {/if}
         {#if selectedBoardId.value !== ""}

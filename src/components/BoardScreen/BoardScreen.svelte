@@ -25,6 +25,7 @@
     import {readDir, remove} from "@tauri-apps/plugin-fs";
     import {toast} from "svelte-sonner";
     import {info} from "@tauri-apps/plugin-log";
+    import {evictBoardBackground} from "../../scripts/BoardBackgroundPreloader";
 
     let createNewCardElements;
     let createNewListElement;
@@ -110,6 +111,7 @@
             let backgroundImagePath: string = SaveLoadManager.getData().getBoard(selectedBoardId.value).backgroundImagePath;
 
             await removeFileFromSaveDirectory(backgroundImagePath);
+            evictBoardBackground(backgroundImagePath);
 
             SaveLoadManager.getData().setBoardBackgroundImage(selectedBoardId.value, pathToImage);
 
