@@ -1,7 +1,7 @@
 <script lang="ts">
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {selectedBoardId} from "../../scripts/Stores.svelte.js";
-    import {onMount} from "svelte";
+    import {onMount, tick} from "svelte";
     import {clickOutside} from "../../scripts/ClickOutside";
     import {I18n} from "../../scripts/I18n/I18n";
     import type {List} from "../../scripts/Board";
@@ -13,23 +13,26 @@
 
     let { list = $bindable(), outerWrapperElement = $bindable() }: Props = $props();
 
+    let isCreating = $state(false);
+    let createNewCardDiv: HTMLElement = $state();
+    let formInnerElement: HTMLElement = $state();
+    let newCardTitleInput: HTMLInputElement = $state();
+    let newCardTitleValue = $state("");
+
     function handleKeyDown(e: KeyboardEvent)
     {
         e.stopPropagation();
-        if (e.key === "Enter")
+        if (e.key === "Enter" && !isCreating)
         {
-            openCreateNewCard();
+            void openCreateNewCard();
         }
 
-        if ((e.key === "Escape" || (e.key.toLowerCase() === "w" && e.ctrlKey)) && createNewCardDiv.classList.contains("newCardCreating"))
-        {// key(s) to close pressed && create new card div styleclass is applied i.e. we are "creating"/entering a new card title
+        if ((e.key === "Escape" || (e.key.toLowerCase() === "w" && e.ctrlKey)) && isCreating)
+        {// key(s) to close pressed && we are "creating"/entering a new card title
             closeCreateNewCard();
         }
     }
 
-    let createNewCardDiv: HTMLElement = $state();
-    let newCardTitleInput: HTMLElement = $state();
-    let newCardTitleValue = $state("");
     function createNewCard(e?: Event)
     {
         e?.stopPropagation();
@@ -43,13 +46,14 @@
     }
 
     /**
-     * Upon clicking on the "Add a card" div, we apply the "newCardCreating" div to the styleclass. This hides the "+ Add a card" text and reveals the input field + add/close buttons
+     * Upon clicking on the "Add a card" div, we apply the "newCardCreating" styleclass. This collapses the "+ Add a card" text and expands the input field + add/close buttons
      */
-    function openCreateNewCard()
+    async function openCreateNewCard()
     {
-        createNewCardDiv.classList.add("newCardCreating");
-        newCardTitleInput.focus();
-
+        if (isCreating) return;
+        isCreating = true;
+        await tick();
+        newCardTitleInput?.focus();
         resizeCardsHolderIfNeeded();
     }
 
@@ -60,8 +64,11 @@
      */
     function resizeCardsHolderIfNeeded()
     {
-        if (createNewCardDiv.classList.contains("newCardCreating") && outerWrapperElement.scrollHeight + createNewCardDiv.clientHeight - createNewDivInitialHeight > parseInt(getComputedStyle(outerWrapperElement).maxHeight)) //If there is a scrollbar already or if the extra height added by clicking on the createNewCard button makes it so the createNewCard thingy goes off-screen, make the outerWrapperElements that contains the cards less high, that way the createNewCard thingy won't go off the screen
-            //or in other words: if (we are creating a new card && height of the div that holds the cards + the height of our createNewCardDiv (the createNewCardDiv when entering a new card title) - height of the createNewCardDiv (the createNewCardDiv that's visible by default, if we click on it we apply different styleclasses and get the createNewCardDiv where we enter the card title. The height of this default createNewCardDiv is included in the height of the div that holds the cards though, hence why we substract it) > maximum height of the div that holds the cards
+        if (!isCreating) return;
+        // Measure the form's full expanded height upfront because the CSS grid expand animation hasn't finished yet on frame 0
+        const expandedHeight = Math.max(createNewCardDiv.clientHeight, (formInnerElement?.scrollHeight ?? 0) + 16);
+        if (outerWrapperElement.scrollHeight + expandedHeight - createNewDivInitialHeight > parseInt(getComputedStyle(outerWrapperElement).maxHeight)) //If there is a scrollbar already or if the extra height added by clicking on the createNewCard button makes it so the createNewCard thingy goes off-screen, make the outerWrapperElements that contains the cards less high, that way the createNewCard thingy won't go off the screen
+            //or in other words: if (we are creating a new card && height of the div that holds the cards + the expanded height of our createNewCardDiv - height of the default collapsed createNewCardDiv > maximum height of the div that holds the cards)
         {
             outerWrapperElement.style.height = `calc(${parseInt(getComputedStyle(outerWrapperElement).maxHeight)}px - 3.5em)`;
         }
@@ -78,9 +85,8 @@
      */
     function executeCallbackOnElementSizeChange(elementToObserve: HTMLElement, callback: Function)
     {
-        let resizeObserver = new ResizeObserver(entries => {//Gets called when the element(s) we observed with `resizeObserver.observe()` change(s) in size. Since we are observering the element that holds all of the card elements, its size will change (the height will increase) everytime a card is loaded. When we say "a card loaded" we mean its cover image/amount of attachments loaded
-
-            if (createNewCardDiv.classList.contains("newCardCreating") && newCardTitleValue == "")
+        let resizeObserver = new ResizeObserver(() => {//Gets called when the element(s) we observed with `resizeObserver.observe()` change(s) in size. Since we are observing the element that holds all of the card elements, its size will change (the height will increase) everytime a card is loaded. When we say "a card loaded" we mean its cover image/amount of attachments loaded
+            if (isCreating && newCardTitleValue === "")
             {//The second check makes sure we don't scroll down at every keystroke while the user is typing the new cards title.
                 callback();
                 setTimeout(() => resizeObserver.disconnect(), 10000); //Since we add a new "listener" everytime this function is called (read: everytime we create a card) we do want to "unlisten" at some point. However, we can't unlisten immediately after calling the callback since there could be more cards that haven't loaded in yet that would require us to scroll down again. After 10 seconds however all the cards should have loaded in, therefore we can unlisten
@@ -91,32 +97,56 @@
     }
 
     /**
-     * This does the opposite of openCreateNewCard() and hides the input field + add/close buttons and reveals the "+ Add a card" text again
+     * This does the opposite of openCreateNewCard() and collapses the input field + add/close buttons and reveals the "+ Add a card" text again
      */
     function closeCreateNewCard(e?: MouseEvent)
     {
         e?.stopPropagation();
-        createNewCardDiv.classList.remove("newCardCreating");
+        if (!isCreating) return;
+        isCreating = false;
         outerWrapperElement.style.height = "auto";
     }
 </script>
 
-<div id="createNewCardDiv" class="newCard" bind:this={createNewCardDiv} onclick={openCreateNewCard} use:clickOutside onclick_outside={closeCreateNewCard} tabindex="0" onkeydown={handleKeyDown}>
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-    </svg>
-    <span>
-        {I18n.t("addACard")}
-    </span>
-    <!--     The things above this line are only displayed when the `newCardCreating` styleclass isn't applied. The elements below this line are only displayed when the `newCardCreating` styleclass is applied       -->
-    <input bind:this={newCardTitleInput} bind:value={newCardTitleValue} spellcheck="false" onkeydown={e => e.key === "Enter" && createNewCard()} placeholder={I18n.t("enterCardTitle")}>
-    <div>
-        <button onclick={createNewCard}>
-            {I18n.t("addCard")}
-        </button>
-        <svg onclick={closeCreateNewCard} xmlns="http://www.w3.org/2000/svg" viewBox="2 2 20 20" stroke-width="1.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-        </svg>
+<div id="createNewCardDiv"
+     class="newCard"
+     class:newCardCreating={isCreating}
+     bind:this={createNewCardDiv}
+     onclick={() => !isCreating && openCreateNewCard()}
+     use:clickOutside
+     onclick_outside={closeCreateNewCard}
+     tabindex="0"
+     onkeydown={handleKeyDown}
+>
+    <div class="triggerSlot" class:collapsed={isCreating}>
+        <div class="triggerInner">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <span>
+                {I18n.t("addACard")}
+            </span>
+        </div>
+    </div>
+
+    <div class="formSlot" class:expanded={isCreating}>
+        <div class="formInner" bind:this={formInnerElement}>
+            <input bind:this={newCardTitleInput}
+                   bind:value={newCardTitleValue}
+                   spellcheck="false"
+                   tabindex={isCreating ? 0 : -1}
+                   onkeydown={e => e.key === "Enter" && createNewCard()}
+                   placeholder={I18n.t("enterCardTitle")}
+            />
+            <div class="formActions">
+                <button tabindex={isCreating ? 0 : -1} onclick={createNewCard}>
+                    {I18n.t("addCard")}
+                </button>
+                <svg onclick={closeCreateNewCard} xmlns="http://www.w3.org/2000/svg" viewBox="2 2 20 20" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -124,9 +154,10 @@
     .newCard {
         margin: 0 0.25em 0.25em 0.25em;
         padding: 0.75em 0.5em;
-        transition: 0.4s;
+        transition: background-color 200ms ease, box-shadow 200ms ease, padding 200ms cubic-bezier(0.22, 1, 0.36, 1);
         color: var(--main-text);
         display: flex;
+        flex-direction: column;
         border-radius: 4px;
     }
 
@@ -136,53 +167,81 @@
         box-shadow: 0 0 1em rgba(var(--main-text-rgb-values), 0.5);
     }
 
-    .newCard svg {
+    .newCard.newCardCreating {
+        background-color: var(--background-color);
+        box-shadow: 0 0 1em rgba(var(--main-text-rgb-values), 0.5);
+        text-decoration: none;
+        padding: 0.5em;
+        cursor: auto;
+    }
+
+    .newCard.newCardCreating:hover {
+        cursor: auto;
+        background-color: var(--background-color);
+    }
+
+    .triggerSlot {
+        display: grid;
+        grid-template-rows: 1fr;
+        opacity: 1;
+        transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease;
+    }
+
+    .triggerSlot.collapsed {
+        grid-template-rows: 0fr;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .triggerInner {
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+    }
+
+    .triggerInner svg {
         width: 1em;
         padding-right: 0.5em;
+        flex-shrink: 0;
     }
 
-    .newCard input, .newCard button {
-        display: none;
+    .formSlot {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        pointer-events: none;
+        transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease;
     }
 
-    :global(.newCardCreating) { /* If we don't add the :global() then this styleclass gets stripped from the build because "it isn't used" */
-        background-color: var(--background-color) !important;
-        box-shadow: 0 0 1em rgba(var(--main-text-rgb-values), 0.5) !important;
-        text-decoration: none !important;
-        display: flex !important;
-        flex-flow: column !important;
-        gap: 1em !important;
-        padding: 0.5em !important;
+    .formSlot.expanded {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        pointer-events: auto;
+        transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease 40ms;
     }
 
-    :global(.newCardCreating:hover) {
-        cursor: auto !important;
-        background-color: var(--background-color) !important;
+    .formInner {
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        gap: 1em;
     }
 
-    :global(.newCardCreating input, .newCardCreating button) {
-        display: unset !important;
-    }
-
-    :global(.newCardCreating svg, .newCardCreating span) {
-        display: none;
-    }
-
-    :global(.newCardCreating input) {
+    .formInner input {
         border: 2px solid var(--accent);
         border-radius: 3px;
         box-shadow: none;
         padding: 0.5em;
     }
 
-    :global(.newCardCreating div) {
+    .formActions {
         display: flex;
         justify-content: space-between;
         align-items: center;
         align-content: center;
     }
 
-    :global(.newCardCreating div button) {
+    .formActions button {
         height: 2.5em;
         background-color: var(--accent);
         border: none;
@@ -193,22 +252,20 @@
         transition: 0.2s;
     }
 
-    :global(.newCardCreating div button:hover) {
-        height: 2.5em;
+    .formActions button:hover {
         background-color: var(--accent-button-hover);
         cursor: pointer;
     }
 
-    :global(.newCardCreating div svg) {
+    .formActions svg {
         stroke: var(--unselected-button);
-        display: unset;
         height: 1.75em;
-        width: 1.75em !important;
+        width: 1.75em;
         transition: 0.2s;
-        padding: 0 !important;
+        padding: 0;
     }
 
-    :global(.newCardCreating div svg:hover) {
+    .formActions svg:hover {
         stroke: var(--selected-button);
         cursor: pointer;
     }
