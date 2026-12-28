@@ -17,16 +17,25 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
     import {clickOutside} from "../scripts/ClickOutside";
     import {slide} from "svelte/transition";
     import {info} from "@tauri-apps/plugin-log";
-    import {copiedBoard} from "../scripts/Stores.svelte";
+    import {I18n} from "../scripts/I18n/I18n";
 
     interface Props {
         clickEvent: MouseEvent;
         logMessage: string;
         menuItems: MenuItem[];
         onClose?: () => void;
+        searchable?: boolean;
+        searchPlaceholder?: string;
     }
 
-    let { clickEvent, logMessage, menuItems, onClose }: Props = $props();
+    let {
+        clickEvent,
+        logMessage,
+        menuItems,
+        onClose,
+        searchable = false,
+        searchPlaceholder = I18n.t("searchPlaceholder"),
+    }: Props = $props();
 
     interface MenuItem {
         name: string;
@@ -37,6 +46,54 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
         isVisibleFunction?: () => boolean;
         svg?: string;
         selected?: boolean;
+        // Optional extra searchable string (e.g. native name + English name + locale code) used when `searchable` is true.
+        searchTerms?: string;
+    }
+
+    let searchQuery = $state("");
+    let searchInputElement: HTMLInputElement | null = $state(null);
+    let highlightedIndex = $state(-1);
+
+    let filteredMenuItems = $derived.by(() => {
+        const query = searchQuery.trim().toLowerCase();
+        if (!searchable || query === "") return menuItems;
+        return menuItems.filter(item => {
+            if (item.name === "hr") return false;
+            const haystack = `${item.displayText ?? ""} ${item.searchTerms ?? ""}`.toLowerCase();
+            return haystack.includes(query);
+        });
+    });
+
+    // Indices of selectable (non-divider, visible) items in `filteredMenuItems` for Up/Down keyboard navigation.
+    let selectableIndices = $derived(
+        filteredMenuItems.reduce<number[]>((acc, item, idx) => {
+            if (item.name !== "hr" && (item.isVisibleFunction === undefined || item.isVisibleFunction()))
+            {
+                acc.push(idx);
+            }
+            return acc;
+        }, [])
+    );
+
+    $effect(() => {
+        const query = searchQuery.trim();
+        const available = selectableIndices;
+        if (searchable && query !== "" && available.length > 0)
+        {
+            highlightedIndex = available[0];
+        }
+        else if (!available.includes(highlightedIndex))
+        {
+            highlightedIndex = -1;
+        }
+    });
+
+    function scrollHighlightedIntoView()
+    {
+        requestAnimationFrame(() => {
+            const btn = navElement?.querySelector<HTMLElement>(`button[data-menu-index="${highlightedIndex}"]`);
+            btn?.scrollIntoView({ block: "nearest" });
+        });
     }
 
     // pos is cursor position when right click occur
@@ -99,13 +156,51 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
 
     let navElement: HTMLElement | null = $state(null);
     $effect(() => {
-        navElement?.focus();
-    }); //If we don't focus on the navElement, i.e. the container of this popup, then we won't be able to detect the on:keydown event
+        if (searchable && searchInputElement)
+        {
+            searchInputElement.focus();
+        }
+        else
+        {
+            navElement?.focus();
+        }
+    }); //If we don't focus on the navElement (or the search input when searchable), we won't be able to detect keydown events
 
     function handleKeyDown(e: KeyboardEvent)
     {
         e.stopPropagation();
-        if(e.key === "Escape" || (e.key.toLowerCase() === "w" && e.ctrlKey))
+        if (e.key === "ArrowDown" || e.key === "ArrowUp")
+        {
+            if (selectableIndices.length === 0) return;
+            e.preventDefault();
+            const currentPos = selectableIndices.indexOf(highlightedIndex);
+            const nextPos = e.key === "ArrowDown"
+                ? (currentPos === -1 ? 0 : (currentPos + 1) % selectableIndices.length)
+                : (currentPos === -1 ? selectableIndices.length - 1 : (currentPos - 1 + selectableIndices.length) % selectableIndices.length);
+            highlightedIndex = selectableIndices[nextPos];
+            scrollHighlightedIntoView();
+        }
+        else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement))
+        {
+            const targetIndex = highlightedIndex !== -1 ? highlightedIndex : (searchable ? selectableIndices[0] : -1);
+            const targetItem = targetIndex !== undefined && targetIndex !== -1 ? filteredMenuItems[targetIndex] : undefined;
+            if (targetItem?.onClick)
+            {
+                e.preventDefault();
+                targetItem.onClick();
+            }
+        }
+        else if (e.key === "Escape")
+        {
+            if (searchable && searchQuery !== "")
+            {
+                searchQuery = "";
+                searchInputElement?.focus();
+                return;
+            }
+            closeContextMenu();
+        }
+        else if (e.key.toLowerCase() === "w" && e.ctrlKey)
         {
             closeContextMenu();
         }
@@ -120,14 +215,29 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
          bind:this={navElement}
          onkeydown={handleKeyDown} tabindex="1"
     >
-        <div class="navbar" id="navbar" transition:slide|global>
+        <div class="navbar" class:searchable id="navbar" transition:slide|global>
+            {#if searchable}
+                <div class="searchHeader">
+                    <input class="searchInput"
+                           type="text"
+                           bind:this={searchInputElement}
+                           bind:value={searchQuery}
+                           placeholder={searchPlaceholder}
+                    />
+                </div>
+            {/if}
             <ul>
-                {#each menuItems as item}
+                {#each filteredMenuItems as item, index}
                     {#if item.name === "hr"}
                         <hr>
                     {:else if item.isVisibleFunction === undefined || (item.isVisibleFunction && item.isVisibleFunction())}
                         <li>
-                            <button class:selected={item.selected} onclick={item.onClick}>
+                            <button data-menu-index={index}
+                                    class:selected={item.selected}
+                                    class:highlighted={highlightedIndex === index}
+                                    onmouseenter={() => highlightedIndex = index}
+                                    onclick={item.onClick}
+                            >
                                 {#if item.svg}{@html item.svg}{/if}
                                 <span class="menuItemText">{item.displayText}</span>
                                 {#if item.selected}
@@ -136,6 +246,8 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
                             </button>
                         </li>
                     {/if}
+                {:else}
+                    <li class="noResults">{I18n.t("noResultsFound")}</li>
                 {/each}
             </ul>
         </div>
@@ -158,6 +270,56 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
         flex-direction: column;
         border: 1px solid rgba(var(--background-color-rgb-values), 0.4);
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.25);
+    }
+
+    .navbar.searchable {
+        overflow: hidden;
+        min-width: 15em;
+    }
+
+    .navbar.searchable ul {
+        overflow-y: auto;
+        flex: 1;
+        min-height: 0;
+        /* Keep spacing as padding inside the scrollable `ul` (rather than outer margin) so item
+           hover shadows and `3px` keyboard focus rings aren't clipped at the scroll edges. */
+        margin: 0;
+        padding: 4px 6px 6px 6px;
+    }
+
+    .searchHeader {
+        padding: 6px 6px 2px 6px;
+        flex-shrink: 0;
+    }
+
+    .searchInput {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0.4em 0.55em;
+        border-radius: 5px;
+        border: 2px solid var(--border);
+        background-color: rgba(var(--background-color-rgb-values), 0.75);
+        color: var(--main-text);
+        font-size: 0.9rem;
+        outline: none;
+        transition: border-color 0.2s;
+    }
+
+    .searchInput:hover {
+        border-color: var(--unselected-button);
+    }
+
+    .searchInput:focus, .searchInput:focus-visible {
+        border-color: var(--accent);
+        /* Suppress the global 3px `*:focus-visible` ring in styles.css so focus matches Takma's standard 2px input border. */
+        box-shadow: none;
+    }
+
+    .noResults {
+        padding: 0.6em 0.5em;
+        font-size: 0.9rem;
+        color: var(--unselected-button);
+        text-align: center;
     }
 
     .navbar ul {
@@ -185,7 +347,7 @@ Inspired from: Context Menu https://svelte.dev/repl/3a33725c3adb4f57b46b597f9dad
         transition: 0.3s;
     }
 
-    ul li button:hover {
+    ul li button:hover, ul li button.highlighted {
         text-align: left;
         border-radius: 5px;
         background-color: rgba(var(--background-color-rgb-values), 0.8);

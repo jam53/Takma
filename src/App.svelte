@@ -483,13 +483,24 @@
      */
     async function loadSaveFile(): Promise<Boolean>
     {
-        if (!isSaveLocationSet.value)
+        // Read `isSaveLocationSet.value` synchronously BEFORE the first `await` so Svelte 5 tracks it
+        // as a reactive dependency of `{#await loadSaveFile()}`. Reading it after an `await` breaks
+        // tracking, leaving `WelcomeScreen` mounted when the user clicks "Change save location".
+        const saveLocationSet = isSaveLocationSet.value;
+
+        // Load the detected / pre-selected locale first so even ChooseSaveLocationScreen or
+        // a corrupted-save-file dialog renders in the user's language.
+        await I18n.loadLanguage(SaveLoadManager.getData().displayLanguage);
+
+        if (!saveLocationSet)
         {
             return false;
         }
         else
         {
             await SaveLoadManager.loadSaveFileFromDisk();
+            // Reload in case the saved `displayLanguage` differs from the initial browser/localStorage value.
+            await I18n.loadLanguage(SaveLoadManager.getData().displayLanguage);
             SaveLoadManager.getData().applyAppearanceSettings();
             await SaveLoadManager.getData().purgeExpiredTrash();
             return true;

@@ -35,102 +35,20 @@
         }
     }
 
-    let menuItems = [
-        {
-            'name': 'arabic',
-            'onClick': async () => {await setDisplayLanguage("ar"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("ar")} (${I18n.t("arInAr")})`,
-            'svg': ''
-        },
-        {
-            'name': 'german',
-            'onClick': async () => {await setDisplayLanguage("de"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("de")} (${I18n.t("deInDe")})`,
-            'svg': ''
-        },
-        {
-            'name': 'english',
-            'onClick': async () => {await setDisplayLanguage("en"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("en")} (${I18n.t("enInEn")})`,
-            'svg': ''
-        },
-        {
-            'name': 'spanish',
-            'onClick': async () => {await setDisplayLanguage("es"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("es")} (${I18n.t("esInEs")})`,
-            'svg': ''
-        },
-        {
-            'name': 'estonian',
-            'onClick': async () => {await setDisplayLanguage("et"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("et")} (${I18n.t("etInEt")})`,
-            'svg': ''
-        },
-        {
-            'name': 'french',
-            'onClick': async () => {await setDisplayLanguage("fr"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("fr")} (${I18n.t("frInFr")})`,
-            'svg': ''
-        },
-        {
-            'name': 'hindi',
-            'onClick': async () => {await setDisplayLanguage("hi"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("hi")} (${I18n.t("hiInHi")})`,
-            'svg': ''
-        },
-        {
-            'name': 'indonesian',
-            'onClick': async () => {await setDisplayLanguage("id"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("id")} (${I18n.t("idInId")})`,
-            'svg': ''
-        },
-        {
-            'name': 'japanese',
-            'onClick': async () => {await setDisplayLanguage("ja"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("ja")} (${I18n.t("jaInJa")})`,
-            'svg': ''
-        },
-        {
-            'name': 'korean',
-            'onClick': async () => {await setDisplayLanguage("ko"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("ko")} (${I18n.t("koInKo")})`,
-            'svg': ''
-        },
-        {
-            'name': 'dutch',
-            'onClick': async () => {await setDisplayLanguage("nl"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("nl")} (${I18n.t("nlInNl")})`,
-            'svg': ''
-        },
-        {
-            'name': 'portuguese',
-            'onClick': async () => {await setDisplayLanguage("pt"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("pt")} (${I18n.t("ptInPt")})`,
-            'svg': ''
-        },
-        {
-            'name': 'russian',
-            'onClick': async () => {await setDisplayLanguage("ru"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("ru")} (${I18n.t("ruInRu")})`,
-            'svg': ''
-        },
-        {
-            'name': 'turkish',
-            'onClick': async () => {await setDisplayLanguage("tr"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("tr")} (${I18n.t("trInTr")})`,
-            'svg': ''
-        },
-        {
-            'name': 'chinese',
-            'onClick': async () => {await setDisplayLanguage("zh"); refreshWelcomeScreen();},
-            'displayText': `${I18n.t("zh")} (${I18n.t("zhInZh")})`,
-            'svg': ''
-        },
-    ].sort((a, b) => a.displayText.localeCompare(b.displayText));
+    const activeLanguage = I18n.getActiveLanguageCode();
+    let menuItems = I18n.getLanguageOptions().map(lang => ({
+        name: lang.code,
+        onClick: async () => { await setDisplayLanguage(lang.code); refreshWelcomeScreen(); },
+        displayText: lang.label,
+        searchTerms: lang.searchTerms,
+        selected: lang.code === activeLanguage,
+        svg: "",
+    }));
 </script>
 
 <OptionsMenu
         {clickEvent}
         logMessage={"Opening change display language menu"}
         {menuItems}
+        searchable={true}
 />

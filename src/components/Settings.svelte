@@ -23,13 +23,29 @@
     let contentElement: HTMLElement | null = $state(null);
     let activeSection = $state("general");
     let openDropdown = $state<string | null>(null);
+    let dropdownSearchQuery = $state("");
+    let dropdownHighlightedIndex = $state(-1);
     let sortMenuOpen = $state(false);
     let sortMenuClosedAt = 0;
+
+    function focusOnMount(node: HTMLElement)
+    {
+        node.focus();
+    }
+
+    function scrollDropdownOptionIntoView(container: EventTarget | null, index: number)
+    {
+        if (!(container instanceof HTMLElement)) return;
+        requestAnimationFrame(() => {
+            const btn = container.querySelector<HTMLElement>(`button[data-dropdown-index="${index}"]`);
+            btn?.scrollIntoView({ block: "nearest" });
+        });
+    }
 
     const data = SaveLoadManager.getData();
 
     // Local reactive state synced to TakmaData
-    let displayLanguage = $state(data.displayLanguage);
+    let displayLanguage = $state(I18n.getActiveLanguageCode());
     let sortBoardsFunctionName = $state<SortBoardsFunctionName>(data.sortBoardsFunctionName);
     let darkTheme = $state(data.darkTheme);
     let accentColor = $state(data.accentColor);
@@ -57,23 +73,7 @@
         {id: "statistics", label: I18n.t("statistics")},
     ];
 
-    const languages = [
-        {code: "ar", label: `${I18n.t("ar")} (${I18n.t("arInAr")})`},
-        {code: "de", label: `${I18n.t("de")} (${I18n.t("deInDe")})`},
-        {code: "en", label: `${I18n.t("en")} (${I18n.t("enInEn")})`},
-        {code: "es", label: `${I18n.t("es")} (${I18n.t("esInEs")})`},
-        {code: "et", label: `${I18n.t("et")} (${I18n.t("etInEt")})`},
-        {code: "fr", label: `${I18n.t("fr")} (${I18n.t("frInFr")})`},
-        {code: "hi", label: `${I18n.t("hi")} (${I18n.t("hiInHi")})`},
-        {code: "id", label: `${I18n.t("id")} (${I18n.t("idInId")})`},
-        {code: "ja", label: `${I18n.t("ja")} (${I18n.t("jaInJa")})`},
-        {code: "ko", label: `${I18n.t("ko")} (${I18n.t("koInKo")})`},
-        {code: "nl", label: `${I18n.t("nl")} (${I18n.t("nlInNl")})`},
-        {code: "pt", label: `${I18n.t("pt")} (${I18n.t("ptInPt")})`},
-        {code: "ru", label: `${I18n.t("ru")} (${I18n.t("ruInRu")})`},
-        {code: "tr", label: `${I18n.t("tr")} (${I18n.t("trInTr")})`},
-        {code: "zh", label: `${I18n.t("zh")} (${I18n.t("zhInZh")})`},
-    ].sort((a, b) => a.label.localeCompare(b.label));
+    const languages = I18n.getLanguageOptions();
 
     const accentPresets = [
         "#3b81f4",
@@ -121,7 +121,7 @@
         {value: "12", label: I18n.t("timeFormat12Hour")},
     ];
 
-    const languageOptions = languages.map(lang => ({value: lang.code, label: lang.label}));
+    const languageOptions = languages.map(lang => ({value: lang.code, label: lang.label, searchTerms: lang.searchTerms}));
 
     const trashRetentionOptions = [
         {value: "7", label: `7 ${I18n.t("days")}`},
@@ -372,43 +372,119 @@
     }
 </script>
 
-{#snippet takmaDropdown(id: string, selectedValue: string, options: {value: string; label: string}[], onSelect: (value: string) => void)}
+{#snippet takmaDropdown(id: string, selectedValue: string, options: {value: string; label: string; searchTerms?: string}[], onSelect: (value: string) => void, searchable: boolean = false)}
     {@const isOpen = openDropdown === id}
     {@const selectedLabel = options.find(option => option.value === selectedValue)?.label ?? selectedValue}
+    {@const normalizedQuery = searchable ? dropdownSearchQuery.trim().toLowerCase() : ""}
+    {@const visibleOptions = normalizedQuery === ""
+        ? options
+        : options.filter(option => `${option.label} ${option.searchTerms ?? ""}`.toLowerCase().includes(normalizedQuery))}
     <div class="dropdown"
          use:clickOutside
-         onclick_outside={() => { if (openDropdown === id) openDropdown = null; }}
+         onclick_outside={() => { if (openDropdown === id) { openDropdown = null; dropdownSearchQuery = ""; dropdownHighlightedIndex = -1; } }}
+         onkeydown={(e) => {
+             if (!isOpen) return;
+             if (e.key === "ArrowDown" || e.key === "ArrowUp")
+             {
+                 if (visibleOptions.length === 0) return;
+                 e.preventDefault();
+                 e.stopPropagation();
+                 const count = visibleOptions.length;
+                 dropdownHighlightedIndex = e.key === "ArrowDown"
+                     ? (dropdownHighlightedIndex < 0 || dropdownHighlightedIndex >= count - 1 ? 0 : dropdownHighlightedIndex + 1)
+                     : (dropdownHighlightedIndex <= 0 || dropdownHighlightedIndex >= count ? count - 1 : dropdownHighlightedIndex - 1);
+                 scrollDropdownOptionIntoView(e.currentTarget, dropdownHighlightedIndex);
+             }
+             else if (e.key === "Enter")
+             {
+                 const isOptionButton = e.target instanceof HTMLButtonElement && e.target.classList.contains("dropdownOption");
+                 if (isOptionButton) return;
+                 const targetIdx = dropdownHighlightedIndex >= 0 && dropdownHighlightedIndex < visibleOptions.length
+                     ? dropdownHighlightedIndex
+                     : (searchable && visibleOptions.length > 0 ? 0 : -1);
+                 if (targetIdx !== -1)
+                 {
+                     e.preventDefault();
+                     e.stopPropagation();
+                     const chosen = visibleOptions[targetIdx];
+                     openDropdown = null;
+                     dropdownSearchQuery = "";
+                     dropdownHighlightedIndex = -1;
+                     if (chosen.value !== selectedValue)
+                     {
+                         onSelect(chosen.value);
+                     }
+                 }
+             }
+             else if (e.key === "Escape")
+             {
+                 e.stopPropagation();
+                 if (searchable && dropdownSearchQuery !== "")
+                 {
+                     dropdownSearchQuery = "";
+                     dropdownHighlightedIndex = -1;
+                 }
+                 else
+                 {
+                     openDropdown = null;
+                     dropdownHighlightedIndex = -1;
+                 }
+             }
+         }}
     >
         <button class="dropdownTrigger"
                 class:open={isOpen}
                 onclick={(e) => {
                     e.stopPropagation();
                     openDropdown = isOpen ? null : id;
+                    dropdownSearchQuery = "";
+                    dropdownHighlightedIndex = -1;
                 }}
         >
             <span class="dropdownTriggerText">{selectedLabel}</span>
             <svg class="dropdownChevron" class:rotated={isOpen} stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"></path></svg>
         </button>
         {#if isOpen}
-            <div class="dropdownMenu" transition:slide={{duration: 180}}>
-                {#each options as option}
-                    <button class="dropdownOption"
-                            class:selected={option.value === selectedValue}
-                            onclick={(e) => {
-                                e.stopPropagation();
-                                openDropdown = null;
-                                if (option.value !== selectedValue)
-                                {
-                                    onSelect(option.value);
-                                }
-                            }}
-                    >
-                        <span>{option.label}</span>
-                        {#if option.value === selectedValue}
-                            <svg class="dropdownCheck" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd"/></svg>
-                        {/if}
-                    </button>
-                {/each}
+            <div class="dropdownMenu" class:searchableDropdownMenu={searchable} transition:slide={{duration: 180}}>
+                {#if searchable}
+                    <div class="dropdownSearchHeader">
+                        <input class="dropdownSearchInput"
+                               type="text"
+                               use:focusOnMount
+                               bind:value={dropdownSearchQuery}
+                               oninput={() => dropdownHighlightedIndex = dropdownSearchQuery.trim() !== "" ? 0 : -1}
+                               placeholder={I18n.t("searchPlaceholder")}
+                               onclick={(e) => e.stopPropagation()}
+                        />
+                    </div>
+                {/if}
+                <div class="dropdownOptionsList">
+                    {#each visibleOptions as option, index}
+                        <button data-dropdown-index={index}
+                                class="dropdownOption"
+                                class:selected={option.value === selectedValue}
+                                class:highlighted={dropdownHighlightedIndex === index}
+                                onmouseenter={() => dropdownHighlightedIndex = index}
+                                onclick={(e) => {
+                                    e.stopPropagation();
+                                    openDropdown = null;
+                                    dropdownSearchQuery = "";
+                                    dropdownHighlightedIndex = -1;
+                                    if (option.value !== selectedValue)
+                                    {
+                                        onSelect(option.value);
+                                    }
+                                }}
+                        >
+                            <span>{option.label}</span>
+                            {#if option.value === selectedValue}
+                                <svg class="dropdownCheck" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd"/></svg>
+                            {/if}
+                        </button>
+                    {:else}
+                        <div class="dropdownNoResults">{I18n.t("noResultsFound")}</div>
+                    {/each}
+                </div>
             </div>
         {/if}
     </div>
@@ -476,7 +552,7 @@
 
                         <div class="settingRow">
                             <span class="settingLabel">{I18n.t("changeDisplayLanguage")}</span>
-                            {@render takmaDropdown("language", displayLanguage, languageOptions, (val) => handleLanguageChange(val))}
+                            {@render takmaDropdown("language", displayLanguage, languageOptions, (val) => handleLanguageChange(val), true)}
                         </div>
 
                         <div class="settingRow">
@@ -991,17 +1067,71 @@
         min-width: 100%;
         width: max-content;
         max-height: 15em;
-        overflow-y: auto;
+        overflow: hidden;
         z-index: 20;
-        padding: 6px;
+        padding: 0;
         display: flex;
         flex-direction: column;
-        gap: 2px;
         background-color: rgba(var(--background-color-rgb-values), 0.75);
         backdrop-filter: blur(10px);
         border-radius: 5px;
         border: 1px solid rgba(var(--background-color-rgb-values), 0.4);
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.25);
+    }
+
+    .searchableDropdownMenu {
+        min-width: max(100%, 15em);
+        max-height: 18em;
+    }
+
+    .dropdownSearchHeader {
+        padding: 6px 6px 2px 6px;
+        flex-shrink: 0;
+    }
+
+    .dropdownSearchInput {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0.4em 0.55em;
+        border-radius: 5px;
+        border: 2px solid var(--border);
+        background-color: rgba(var(--background-color-rgb-values), 0.85);
+        color: var(--main-text);
+        font-size: 0.9em;
+        outline: none;
+        transition: border-color 0.2s;
+    }
+
+    .dropdownSearchInput:hover {
+        border-color: var(--unselected-button);
+    }
+
+    .dropdownSearchInput:focus, .dropdownSearchInput:focus-visible {
+        border-color: var(--accent);
+        /* Suppress the global 3px `*:focus-visible` ring in styles.css so focus matches Takma's standard 2px input border. */
+        box-shadow: none;
+    }
+
+    .dropdownOptionsList {
+        overflow-y: auto;
+        flex: 1;
+        min-height: 0;
+        /* Keep padding inside the scroll area so option hover shadows and `3px` keyboard focus rings aren't clipped. */
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .searchableDropdownMenu .dropdownOptionsList {
+        padding-top: 4px;
+    }
+
+    .dropdownNoResults {
+        padding: 0.5em 0.6em;
+        font-size: 0.9em;
+        color: var(--unselected-button);
+        text-align: center;
     }
 
     .dropdownOption {
@@ -1022,7 +1152,7 @@
         transition: background-color 0.2s, box-shadow 0.2s;
     }
 
-    .dropdownOption:hover {
+    .dropdownOption:hover, .dropdownOption.highlighted {
         background-color: rgba(var(--background-color-rgb-values), 0.9);
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.25);
     }

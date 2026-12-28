@@ -6,6 +6,7 @@ import {join, resolve, resolveResource, resourceDir} from "@tauri-apps/api/path"
 import {debug} from "@tauri-apps/plugin-log";
 import {toast} from "svelte-sonner";
 import {I18n} from "../I18n/I18n";
+import {resolveLanguageCode} from "../I18n/Languages";
 
 /**
  * This is a "data class" that holds all the data/variables that need to be persistent between different sessions
@@ -20,7 +21,7 @@ export class TakmaData
     private _totalListsCreated: number = 0; //The total amount of lists the user has created
     private _totalCardsCreated: number = 0; //The total amount of cards the user has created
     private _sortBoardsFunctionName: SortBoardsFunctionName = "sortByMostRecentlyOpened"; //Name of the function to be used to sort boards
-    private _displayLanguage: string = localStorage.getItem("displayLanguage") ?? navigator.language.substring(0,2); //The language Takma should be displayed in
+    private _displayLanguage: string = resolveLanguageCode(localStorage.getItem("displayLanguage") ?? navigator.language); //The language Takma should be displayed in
     private _onboardingCompleted: boolean = false; //Whether or not the user has completed the onboarding process (i.e. the onboarding of the welcome screen, board screen and card details screen)
     private _easterEggBoardAdded: boolean = false; //Whether or not the easteregg board has been added to the user's savefile yet
     private _showLabelsText: boolean = true; //Whether or not the labels of cards on the boardscreen should display their text. When false only the color will be shown
