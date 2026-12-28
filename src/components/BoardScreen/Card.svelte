@@ -10,7 +10,8 @@
     import CardOptionsMenu from "./CardOptionsMenu.svelte";
     import {getThumbnail} from "../../scripts/ThumbnailGenerator";
     import {join} from "@tauri-apps/api/path";
-    import {mount} from "svelte";
+    import {mount, onDestroy} from "svelte";
+    import {cubicOut} from "svelte/easing";
     import PopupWindow from "../PopupWindow.svelte";
     import {I18n} from "../../scripts/I18n/I18n";
 
@@ -86,6 +87,44 @@
     window.addEventListener("keydown", e => e.key === "Shift" && (shiftKeyPressed = true));
     window.addEventListener("keyup", e => e.key === "Shift" && (shiftKeyPressed = false));
 
+    let justCompleted = $state(false);
+    let previousComplete: boolean | undefined = undefined;
+    let previousCardId: string | undefined = undefined;
+    let completePulseTimer: ReturnType<typeof setTimeout> | undefined;
+
+    $effect(() => {
+        const currentCardId = card.id;
+        const isNowComplete = card.complete;
+        if (previousCardId === currentCardId && previousComplete === false && isNowComplete)
+        {
+            justCompleted = true;
+            clearTimeout(completePulseTimer);
+            completePulseTimer = setTimeout(() => justCompleted = false, 480);
+        }
+        else if (!isNowComplete || previousCardId !== currentCardId)
+        {
+            justCompleted = false;
+            clearTimeout(completePulseTimer);
+        }
+        previousCardId = currentCardId;
+        previousComplete = isNowComplete;
+    });
+
+    onDestroy(() => clearTimeout(completePulseTimer));
+
+    function checkIconReveal(_node: Element)
+    {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        {
+            return { duration: 0 };
+        }
+        return {
+            duration: 280,
+            easing: cubicOut,
+            css: (t: number) => `width: ${t}em; margin-right: ${t * 0.4}em; opacity: ${Math.min(t * 1.4, 1)}; transform: scale(${0.4 + t * 0.6});`
+        };
+    }
+
     let preProcessedCoverImgSrc = $state("");
     $effect(() => {
         card.coverImage !== "" && (async () => preProcessedCoverImgSrc = await getThumbnail(card.coverImage, 600))();
@@ -157,6 +196,7 @@
          });
      }}
      class:deleteCard={!readOnly && hovering && shiftKeyPressed}
+     class:justCompleted={justCompleted}
      onkeydown={e => e.key === "Enter" && displayCardDetails()}
      onmouseenter={() => hovering = true}
      onmouseleave={() => hovering = false}
@@ -191,9 +231,9 @@
             {/each}
         </div>
         <div class="title">
-            <span class="cardTitle" style={`text-decoration: ${card.complete ? "line-through" : "none"}; color: ${card.complete ? "var(--success)" : "inherit"}`}>
+            <span class="cardTitle" class:complete={card.complete}>
             {#if card.complete}
-                <svg stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M504 256c0 136.967-111.033 248-248 248S8 392.967 8 256 119.033 8 256 8s248 111.033 248 248zM227.314 387.314l184-184c6.248-6.248 6.248-16.379 0-22.627l-22.627-22.627c-6.248-6.249-16.379-6.249-22.628 0L216 308.118l-70.059-70.059c-6.248-6.248-16.379-6.248-22.628 0l-22.627 22.627c-6.248 6.248-6.248 16.379 0 22.627l104 104c6.249 6.249 16.379 6.249 22.628.001z"></path></svg>
+                <svg class="completeCheckIcon" transition:checkIconReveal stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M504 256c0 136.967-111.033 248-248 248S8 392.967 8 256 119.033 8 256 8s248 111.033 248 248zM227.314 387.314l184-184c6.248-6.248 6.248-16.379 0-22.627l-22.627-22.627c-6.248-6.249-16.379-6.249-22.628 0L216 308.118l-70.059-70.059c-6.248-6.248-16.379-6.248-22.628 0l-22.627 22.627c-6.248 6.248-6.248 16.379 0 22.627l104 104c6.249 6.249 16.379 6.249 22.628.001z"></path></svg>
             {/if}<!--
                 -->{card.title}
             </span>
@@ -201,7 +241,7 @@
         {#await amountOfExistingAttachments(card.attachments)}
         {:then amountOfExistingAttachments}
         {#if card.dueDate !== null || card.description !== "" || amountOfExistingAttachments > 0 || amountOfTodosInCard(card) > 0}
-            <div class="icons" style={`color: ${card.complete ? "var(--success)" : ""}`}>
+            <div class="icons" class:complete={card.complete}>
                 {#if card.dueDate !== null}
                     <div class="dueDate"
                          class:dueDateOrange={parseInt(card.dueDate) - Date.now() < 86400000 && Date.now() <= parseInt(card.dueDate) && !card.complete}
@@ -252,6 +292,27 @@
     .cardContainer:hover {
         background: var(--background-color);
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.5);
+    }
+
+    .cardContainer.justCompleted {
+        animation: cardCompletePulse 460ms ease-out;
+    }
+
+    @keyframes cardCompletePulse {
+        0% {
+            border-color: var(--success);
+            box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent);
+            background-color: color-mix(in srgb, var(--success) 16%, rgba(var(--background-color-rgb-values), 0.5));
+        }
+        45% {
+            border-color: var(--success);
+            box-shadow: 0 0 0 5px color-mix(in srgb, var(--success) 0%, transparent);
+            background-color: color-mix(in srgb, var(--success) 10%, rgba(var(--background-color-rgb-values), 0.5));
+        }
+        100% {
+            border-color: var(--border);
+            box-shadow: 0 0 0 6px transparent;
+        }
     }
 
     :global(.deleteCard):hover {
@@ -312,6 +373,11 @@
         row-gap: 0.25em;
         align-items: center;
         padding-top: 0.5em;
+        transition: color 0.3s ease;
+    }
+
+    .icons.complete {
+        color: var(--success);
     }
 
     .icons:empty {
@@ -322,6 +388,7 @@
         display: flex;
         gap: 0.2em;
         align-items: center;
+        transition: color 0.3s ease;
     }
 
     .coverImage {
@@ -334,17 +401,32 @@
 
     .cardTitle {
         word-break: break-word;
+        text-decoration-line: line-through;
+        text-decoration-color: transparent;
+        transition: color 0.3s ease, text-decoration-color 0.3s ease;
     }
 
-    .cardTitle svg {
-        min-width: 1em;
-        min-height: 1em;
+    .cardTitle.complete {
+        color: var(--success);
+        text-decoration-color: var(--success);
+    }
+
+    .completeCheckIcon {
         width: 1em;
         height: 1em;
         stroke: var(--success);
         fill: var(--success);
         margin-right: 0.4em;
         vertical-align: -0.12em;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .cardContainer.justCompleted {
+            animation: none;
+        }
+        .cardTitle, .icons, .dueDate {
+            transition: none;
+        }
     }
 
     .dueDateRed {
