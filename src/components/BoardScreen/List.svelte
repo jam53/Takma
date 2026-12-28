@@ -96,18 +96,33 @@
     }
 
     let outerWrapperElement: HTMLElement = $state();
+    let cardsHolderElement: HTMLElement = $state();
 
     function applyOverFlowedStyleClasses()
     {
-        if (outerWrapperElement.scrollHeight >= outerWrapperElement.clientHeight)
+        if (!outerWrapperElement) return;
+        if (outerWrapperElement.scrollHeight > outerWrapperElement.clientHeight)
         {
             outerWrapperElement.classList.add('overflowed');
         }
-        else if (outerWrapperElement.scrollHeight < outerWrapperElement.clientHeight)
+        else
         {
             outerWrapperElement.classList.remove('overflowed');
         }
     }
+
+    // Re-check whether the list overflows whenever either the scroll container or card stack changes size
+    // (e.g. after initial layout, cover images loading, window resize, or adding/removing cards), so the
+    // right-side scrollbar margin is applied immediately instead of waiting for the first scroll event.
+    $effect(() =>
+    {
+        if (!outerWrapperElement || !cardsHolderElement) return;
+        const observer = new ResizeObserver(() => applyOverFlowedStyleClasses());
+        observer.observe(outerWrapperElement);
+        observer.observe(cardsHolderElement);
+        applyOverFlowedStyleClasses();
+        return () => observer.disconnect();
+    });
 
     function shouldCardBeHidden(card: CardInterface)
     {
@@ -118,6 +133,7 @@
     $effect(() =>
     {
         list.title; // Ensures the effect reruns to recalculate the list's maxHeight when the user changes its title
+        displayedCards.length; // Re-check overflowed state whenever cards are added, removed, or filtered
 
         /*
             Calculate the maximum height for the outer wrapper element (i.e. the list).
@@ -173,10 +189,10 @@
         {/if}
     {/key}
     <div class="outerWrapper" bind:this={outerWrapperElement} onscroll={applyOverFlowedStyleClasses}>
-<!--This outerWrapper has `overflow:auto` allowing us to scroll. Whilst this cardsHolder has `overflow:visible` which makes it so the box-shadow doesn't appear cut off when hovering over a card.
+<!--`outerWrapper` has `overflow-y: auto`, so `cardsHolder` uses `0.75em` vertical padding (matching the scrollbar track's `0.75em` vertical margin) to give the first and last cards' `0.6em` hover drop-shadow enough room to fade out cleanly without clipping.
     `morphDisabled: true` prevents svelte-dnd-action from resizing/repositioning the floating dragged card to match its shadow placeholder (which caused cards grabbed near the bottom to jump).
     `useCursorForDetection: true` detects drop slots under the pointer instead of the dragged card's geometric center, which feels much more natural on tall cards with cover images.-->
-        <div class="cardsHolder" use:dndzone={{items: displayedCards, type:"card", flipDurationMs: cardFlipDurationMs, morphDisabled: true, useCursorForDetection: true, dropTargetStyle: {}, dragDisabled: dragDisabled, zoneTabIndex: -1, zoneItemTabIndex: -1, transformDraggedElement: handleDraggedElement}} onconsider={handleDndConsiderCards} onfinalize={handleDndFinalizeCards} onscroll={() => setDragDisabled(true)}>
+        <div class="cardsHolder" bind:this={cardsHolderElement} use:dndzone={{items: displayedCards, type:"card", flipDurationMs: cardFlipDurationMs, morphDisabled: true, useCursorForDetection: true, dropTargetStyle: {}, dragDisabled: dragDisabled, zoneTabIndex: -1, zoneItemTabIndex: -1, transformDraggedElement: handleDraggedElement}} onconsider={handleDndConsiderCards} onfinalize={handleDndFinalizeCards} onscroll={() => setDragDisabled(true)}>
             {#each displayedCards as card (card.id)}
                 <div class="card" animate:flip={{duration: cardFlipDurationMs}}>
                     {#if !shouldCardBeHidden(card)}
@@ -212,7 +228,7 @@
     }
 
     .cardsHolder {
-        padding: 0.5em 0.5em 0.5em 0.5em;
+        padding: 0.75em 0.5em 0.75em 0.5em;
         display: flex;
         flex-direction: column;
         gap: 0.5em;
@@ -246,7 +262,7 @@
     }
 
     ::-webkit-scrollbar-track {
-        margin: 0.5em 0;
+        margin: 0.75em 0;
     }
 
     /* Handle */
@@ -278,7 +294,7 @@
     .titleHolder {
         display: flex;
         align-items: center;
-        margin: 0.75em 0.5em 0.25em 0.25em;
+        margin: 0.75em 0.5em 0 0.25em;
     }
 
     .titleHolder svg {
@@ -294,7 +310,7 @@
     }
 
     .amountOfCardsMatchedFilter {
-        margin: 0 1em 0 0.75em;
+        margin: 0.25em 1em 0 0.75em;
         font-weight: 200;
         color: rgba(var(--main-text-rgb-values), 0.75);
         display: block;
