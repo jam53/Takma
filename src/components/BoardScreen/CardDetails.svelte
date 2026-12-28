@@ -841,7 +841,7 @@
     }
 
     .cardActionsHolder {
-        width: 11em;
+        width: 8.75em;
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
