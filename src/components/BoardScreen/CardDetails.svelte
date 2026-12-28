@@ -1,5 +1,5 @@
 <script lang="ts">
-    import {blur, scale, slide} from "svelte/transition";
+    import {blur, fade, scale, slide} from "svelte/transition";
     import {cubicOut} from "svelte/easing";
     import {mount, onDestroy} from "svelte";
     import {invalidateLabels, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
@@ -507,7 +507,9 @@
 
         <div transition:slide|global class="popup {isCardFullscreen ? 'popupCardFullscreen': ''}" onclick={(e) => e.stopPropagation()}>
             <!-- When the user clicks outside the popup, the popup should close. However, when the user clicks on the popup itself, the click event should not be captured by the containing/overlay div. In order to prevent the click event from propagating up to the overlay and triggering the closure of the popup, e.stopPropagation() is called-->
-            <div class="titleDiv">
+            {#key card.id}
+                <div in:fade={{duration: 150}}>
+                    <div class="titleDiv">
                 <textarea
                         bind:value={() => card.title, (newTitle) => card.title = newTitle}
                         placeholder={I18n.t("enterACardTitle")}
@@ -548,24 +550,28 @@
                     {/if}
                     <DueDateChip bind:dueDate={card.dueDate} bind:dueDateIsAllDayEvent={card.dueDateIsAllDayEvent} bind:complete={card.complete} {focusOnCardDetailsFunction}/>
                     {#if showPlainTextEditor}
-                        <textarea bind:this={markdownTextArea}>{card.description}</textarea>
-                        <TextEditorActionButtons cardDescription={card.description} otherEditorName={I18n.t("wysiwygEditor")} switchToOtherTextEditor={() => showPlainTextEditor = false}/>
+                        <div in:fade={{duration: 150}}>
+                            <textarea bind:this={markdownTextArea}>{card.description}</textarea>
+                            <TextEditorActionButtons cardDescription={card.description} otherEditorName={I18n.t("wysiwygEditor")} switchToOtherTextEditor={() => showPlainTextEditor = false}/>
+                        </div>
                     {:else}
-                        <!-- Without this key, the description of the card wouldn't update when we clicked on a Takma link in the description of a card. All other aspects of the card except for the description would be updated, checklists, title etc. But the description would still show the description of the original card where the user clicked on the Takma link. -->
-                        {#key card}
-                            <!--
-                                Do not remove this wrapper div to move the 'markdown-body' class directly to the <TipTap> component below.
+                        <div in:fade={{duration: 150}}>
+                            <!-- Without this key, the description of the card wouldn't update when we clicked on a Takma link in the description of a card. All other aspects of the card except for the description would be updated, checklists, title etc. But the description would still show the description of the original card where the user clicked on the Takma link. -->
+                            {#key card}
+                                <!--
+                                    Do not remove this wrapper div to move the 'markdown-body' class directly to the <TipTap> component below.
 
-                                Attempting to do so (as done in commit b991a20) caused a regression bug that only manifested in production/release builds. Where clicking on a Takma link within a card description, caused only the title of the new card to be displayed, while the description, checklists, ... wouldn't be displayed at all.
-                            -->
-                            <div class="markdown-body">
-                                <TipTap
-                                        bind:cardDescription={card.description}
-                                        switchToPlainTextEditor={() => showPlainTextEditor = true}
-                                        {sanitizeMarkdownImageFilePath}
-                                />
-                            </div>
-                        {/key}
+                                    Attempting to do so (as done in commit b991a20) caused a regression bug that only manifested in production/release builds. Where clicking on a Takma link within a card description, caused only the title of the new card to be displayed, while the description, checklists, ... wouldn't be displayed at all.
+                                -->
+                                <div class="markdown-body">
+                                    <TipTap
+                                            bind:cardDescription={card.description}
+                                            switchToPlainTextEditor={() => showPlainTextEditor = true}
+                                            {sanitizeMarkdownImageFilePath}
+                                    />
+                                </div>
+                            {/key}
+                        </div>
                     {/if}
                     <CheckLists bind:this={checkListComponent} bind:checklists={card.checklists} {focusOnCardDetailsFunction}/>
                     <Attachments bind:attachments={card.attachments} addAttachmentFunction={addAttachment} {focusOnCardDetailsFunction} {isCardFullscreen}/>
@@ -674,6 +680,8 @@
                     </button>
                 </div>
             </div>
+                </div>
+            {/key}
         </div>
         <div class="fullScreenButton"
              onclick={toggleFullscreen}
