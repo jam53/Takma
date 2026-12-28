@@ -434,7 +434,8 @@
         height: 0.5em;
         width: 2.4em;
         border-radius: 100px;
-        transition: 0.2s;
+        /* Avoid `transition: all` because CSS transitions discrete `visibility: visible -> hidden` at the very end of the duration, causing labels to linger on top of `.deleteCard` for 200ms before snapping away. */
+        transition: filter 0.2s, width 0.2s, height 0.2s, border-radius 0.2s, padding 0.2s;
     }
 
     .labelsWithText {
@@ -446,7 +447,7 @@
         padding: 0 0.25em;
         white-space: nowrap;
         text-align: center;
-        transition: 0.2s;
+        transition: filter 0.2s, width 0.2s, height 0.2s, border-radius 0.2s, padding 0.2s;
     }
 
     .icons {
