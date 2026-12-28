@@ -27,21 +27,21 @@ export interface LanguageMetadata
 }
 
 export const SUPPORTED_LANGUAGES: readonly LanguageMetadata[] = [
-    { code: "ar", nativeName: "عربي", englishName: "Arabic" },
+    { code: "ar", nativeName: "العربية", englishName: "Arabic" },
     { code: "de", nativeName: "Deutsch", englishName: "German" },
     { code: "en", nativeName: "English", englishName: "English" },
     { code: "es", nativeName: "Español", englishName: "Spanish" },
     { code: "et", nativeName: "Eesti", englishName: "Estonian" },
     { code: "fr", nativeName: "Français", englishName: "French" },
-    { code: "hi", nativeName: "हिंदी", englishName: "Hindi" },
-    { code: "id", nativeName: "Indonesia", englishName: "Indonesian" },
+    { code: "hi", nativeName: "हिन्दी", englishName: "Hindi" },
+    { code: "id", nativeName: "Bahasa Indonesia", englishName: "Indonesian" },
     { code: "ja", nativeName: "日本語", englishName: "Japanese" },
     { code: "ko", nativeName: "한국어", englishName: "Korean" },
     { code: "nl", nativeName: "Nederlands", englishName: "Dutch" },
     { code: "pt", nativeName: "Português", englishName: "Portuguese" },
     { code: "ru", nativeName: "Русский", englishName: "Russian" },
     { code: "tr", nativeName: "Türkçe", englishName: "Turkish" },
-    { code: "zh", nativeName: "汉语", englishName: "Chinese" },
+    { code: "zh", nativeName: "简体中文", englishName: "Chinese" },
 ];
 
 const SUPPORTED_BY_LOWERCASE = new Map<string, LanguageCode>(
