@@ -21,7 +21,7 @@
     import {mount} from "svelte";
     import OrderListsMenu from "./OrderListsMenu.svelte";
     import {info} from "@tauri-apps/plugin-log";
-    import {scale} from "svelte/transition";
+    import {fade, scale} from "svelte/transition";
 
     let showNonEssentialButtons = $state(false); // Set through `$effect` below
     let isDarkTheme = $state(isSaveLocationSet.value ? SaveLoadManager.getData().darkTheme : true);
@@ -65,9 +65,9 @@
         {#if !isSaveLocationSet.value}
             <h1 style="color: white; font-family: Inter">Jam54</h1>
         {:else if activeBoardId === ""}
-            <h1>Takma</h1>
+            <h1 in:fade={{duration: 180}}>Takma</h1>
         {:else}
-            <input class="boardTitle" spellcheck="false" value={SaveLoadManager.getData().getBoard(activeBoardId)?.title ?? ""} oninput={e => SaveLoadManager.getData().setBoardTitle(activeBoardId, e.target.value)}/>
+            <input class="boardTitle" in:fade={{duration: 180}} spellcheck="false" value={SaveLoadManager.getData().getBoard(activeBoardId)?.title ?? ""} oninput={e => SaveLoadManager.getData().setBoardTitle(activeBoardId, e.target.value)}/>
         {/if}
     </div>
     <div class="rightSideContainer">
