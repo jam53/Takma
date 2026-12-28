@@ -287,7 +287,8 @@
 </script>
 
 <div class="container" title={I18n.t("changeBackgroundImage")} oncontextmenu={handleContainerRightClick}>
-    <div title="" class="listsHolder" use:dndzone={{items: lists, type:"list", dropTargetStyle: {}, dragDisabled: dragDisabled}} onconsider={handleDndConsiderLists} onfinalize={handleDndFinalizeLists}>
+    <!-- `flipDurationMs: 300` matches `animate:flip` below; `morphDisabled: true` avoids resizing/shifting the dragged list to match its shadow placeholder. -->
+    <div title="" class="listsHolder" use:dndzone={{items: lists, type:"list", flipDurationMs: 300, morphDisabled: true, dropTargetStyle: {}, dragDisabled: dragDisabled}} onconsider={handleDndConsiderLists} onfinalize={handleDndFinalizeLists}>
         {#each lists as list, listIndex (list.id)}
             <div animate:flip={{duration: 300}} style="height: 1em">
             <!-- Setting any non-zero height (e.g. `height: 1em`) prevents a quirky visual bug where lists "jump" downwards when dragged. This happens due to incorrect y-position calculations in svelte-dnd-action when the height is dynamic. Any height value other than 0 will fix the issue. -->

@@ -1,3 +1,13 @@
+<script module lang="ts">
+    // Module-level caches shared across all `<Card>` instances, keyed by save directory + asset path(s) (not `card.id`).
+    // Why: during drag-and-drop, svelte-dnd-action mounts a brand-new `<Card>` for the shadow placeholder (with a temporary
+    // shadow ID) and mounts another new `<Card>` on drop. Without these synchronous caches, async disk checks and image
+    // decoding cause the freshly mounted card to start with a collapsed height (missing `.icons` row / collapsed cover image),
+    // making the list jump and the dragged card jitter.
+    const coverImageDimensionsCache = new Map<string, { width: number; height: number }>();
+    const existingAttachmentsCountCache = new Map<string, number>();
+</script>
+
 <script lang="ts">
     import type {Card, Label, List, TodoItem} from "../../scripts/Board";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
@@ -8,7 +18,7 @@
     } from "../../scripts/Stores.svelte.js";
     import {exists} from "@tauri-apps/plugin-fs";
     import CardOptionsMenu from "./CardOptionsMenu.svelte";
-    import {getThumbnail} from "../../scripts/ThumbnailGenerator";
+    import {getCachedThumbnail, getThumbnail} from "../../scripts/ThumbnailGenerator";
     import {join} from "@tauri-apps/api/path";
     import {mount, onDestroy} from "svelte";
     import {cubicOut} from "svelte/easing";
@@ -82,10 +92,50 @@
         return amount;
     }
 
+    // Instead of using `{#await amountOfExistingAttachments(...)}` directly in the template (which hides the entire `.icons`
+    // row on frame 0 even when a card has 0 attachments, shrinking drag placeholders by ~24px), we resolve the count into
+    // `existingAttachmentsCount` synchronously from cache on frame 0 and then verify on disk asynchronously in `$effect`.
+    let resolvedAttachments = $state<{ key: string; count: number } | null>(null);
+    let attachmentsKey = $derived(
+        (card.attachments?.length ?? 0) === 0
+            ? ""
+            : `${SaveLoadManager.getSaveDirectoryPath()}|${card.attachments!.join("|")}`
+    );
+    let existingAttachmentsCount = $derived(
+        attachmentsKey === ""
+            ? 0
+            : resolvedAttachments?.key === attachmentsKey
+                ? resolvedAttachments.count
+                : (existingAttachmentsCountCache.get(attachmentsKey) ?? (card.attachments?.length ?? 0))
+    );
+    $effect(() => {
+        const attachments = card.attachments ?? [];
+        const cacheKey = attachmentsKey;
+        if (attachments.length === 0)
+        {
+            resolvedAttachments = { key: "", count: 0 };
+            return;
+        }
+        let cancelled = false;
+        void amountOfExistingAttachments(attachments).then(count => {
+            existingAttachmentsCountCache.set(cacheKey, count);
+            if (!cancelled) resolvedAttachments = { key: cacheKey, count };
+        });
+        return () => { cancelled = true; };
+    });
+
     let hovering = $state(false); //Is this component being hovered over
     let shiftKeyPressed = $state(false);
-    window.addEventListener("keydown", e => e.key === "Shift" && (shiftKeyPressed = true));
-    window.addEventListener("keyup", e => e.key === "Shift" && (shiftKeyPressed = false));
+    $effect(() => {
+        const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Shift") shiftKeyPressed = true; };
+        const onKeyUp = (e: KeyboardEvent) => { if (e.key === "Shift") shiftKeyPressed = false; };
+        window.addEventListener("keydown", onKeyDown);
+        window.addEventListener("keyup", onKeyUp);
+        return () => {
+            window.removeEventListener("keydown", onKeyDown);
+            window.removeEventListener("keyup", onKeyUp);
+        };
+    });
 
     let justCompleted = $state(false);
     let previousComplete: boolean | undefined = undefined;
@@ -125,30 +175,54 @@
         };
     }
 
-    let preProcessedCoverImgSrc = $state("");
+    // Keep cover image `src` and `aspect-ratio` available synchronously on frame 0 for newly mounted `<Card>` instances
+    // (especially svelte-dnd-action shadow placeholders and freshly dropped cards):
+    // - `getCachedThumbnail(...)` supplies the already-resolved thumbnail URL immediately so the image doesn't blink blank
+    //   while `getThumbnail(...)` waits on async Tauri filesystem IPC calls.
+    // - `coverImageDimensionsCache` supplies the image's natural aspect ratio immediately so `style:aspect-ratio` reserves
+    //   the exact rendered height even while the browser is still decoding the image, preventing list/card height jumps.
+    // - `getThumbnail(...)` still runs in `$effect` to verify on disk or pick up a newly generated worker thumbnail.
+    let loadedCoverSrc = $state<{ key: string; src: string } | undefined>(undefined);
+    let loadedCoverDims = $state<{ key: string; width: number; height: number } | undefined>(undefined);
+    let coverCacheKey = $derived(
+        card.coverImage === ""
+            ? ""
+            : `${SaveLoadManager.getSaveDirectoryPath()}|${card.coverImage}`
+    );
+    let coverImgSrc = $derived(
+        coverCacheKey === ""
+            ? ""
+            : loadedCoverSrc?.key === coverCacheKey
+                ? loadedCoverSrc.src
+                : (getCachedThumbnail(card.coverImage, 600) ?? "")
+    );
+    let coverImageDims = $derived(
+        coverCacheKey === ""
+            ? undefined
+            : loadedCoverDims?.key === coverCacheKey
+                ? loadedCoverDims
+                : coverImageDimensionsCache.get(coverCacheKey)
+    );
     $effect(() => {
-        card.coverImage !== "" && (async () => preProcessedCoverImgSrc = await getThumbnail(card.coverImage, 600))();
+        const coverPath = card.coverImage;
+        const cacheKey = coverCacheKey;
+        if (coverPath === "")
+        {
+            loadedCoverSrc = undefined;
+            loadedCoverDims = undefined;
+            return;
+        }
+        const cachedSrc = getCachedThumbnail(coverPath, 600);
+        if (cachedSrc)
+        {
+            loadedCoverSrc = { key: cacheKey, src: cachedSrc };
+        }
+        let cancelled = false;
+        void getThumbnail(coverPath, 600).then(src => {
+            if (!cancelled) loadedCoverSrc = { key: cacheKey, src };
+        });
+        return () => { cancelled = true; };
     });
-    // This reactive statement ensures that whenever the card's cover image is not an empty string (i.e. if the card has a cover image),
-    // we asynchronously fetch and store a pre-processed version of the cover image.
-    // This pre-processed thumbnail is saved in the `preProcessedCoverImgSrc` variable and is used for smoother drag-and-drop behavior.
-    // The asynchronous function runs immediately and updates the value of `preProcessedCoverImgSrc` once the thumbnail is fetched.
-    /*
-     Explanation:
-     - The goal is to improve the drag-and-drop experience by addressing layout shifts caused by image loading.
-     - When the card component is dragged, the UI often refreshes, and this frequent redraw causes the cover image
-       to be fetched repeatedly in the normal flow. Each time the image is fetched asynchronously, a loading spinner is
-       displayed temporarily before the image is ready. This loader is often a different size than the final image,
-       causing a layout shift, where the height of the card changes unpredictably. This affects the drag-and-drop
-       experience because other cards in the list will shift as their height is adjusted to fit the loaded image.
-     - To avoid this issue, we pre-fetch and store the cover image before the drag starts.
-       This allows the card to display an immediate image without showing the loader and prevents the height from changing.
-     - While dragging:
-         - The pre-processed thumbnail (low-res image) is shown instead of the loading indicator,
-           maintaining a consistent height for the card.
-     - Once dragging finishes, the full-resolution image is fetched again and displayed, replacing the pre-processed version.
-       This switch happens seamlessly, avoiding any significant layout shifts during the drag action.
-     */
 </script>
 
 <div class="cardContainer" tabindex="0"
@@ -202,7 +276,19 @@
      onmouseleave={() => hovering = false}
 >
     {#if card.coverImage !== ""}
-        <img class="coverImage" src="{preProcessedCoverImgSrc}"/>
+        <img class="coverImage"
+             src={coverImgSrc}
+             style:aspect-ratio={coverImageDims ? `${coverImageDims.width} / ${coverImageDims.height}` : undefined}
+             onload={e => {
+                 const img = e.currentTarget as HTMLImageElement;
+                 if (img.naturalWidth > 0 && img.naturalHeight > 0 && card.coverImage)
+                 {
+                     const dims = { width: img.naturalWidth, height: img.naturalHeight };
+                     coverImageDimensionsCache.set(coverCacheKey, dims);
+                     loadedCoverDims = { key: coverCacheKey, ...dims };
+                 }
+             }}
+        />
     {/if}
     <div class="nonCoverImageContainer">
         <div class="labels">
@@ -238,9 +324,7 @@
                 -->{card.title}
             </span>
         </div>
-        {#await amountOfExistingAttachments(card.attachments)}
-        {:then amountOfExistingAttachments}
-        {#if card.dueDate !== null || card.description !== "" || amountOfExistingAttachments > 0 || amountOfTodosInCard(card) > 0}
+        {#if card.dueDate !== null || card.description !== "" || existingAttachmentsCount > 0 || amountOfTodosInCard(card) > 0}
             <div class="icons" class:complete={card.complete}>
                 {#if card.dueDate !== null}
                     <div class="dueDate"
@@ -259,10 +343,10 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
                     </svg>
                 {/if}
-                {#if amountOfExistingAttachments > 0}
+                {#if existingAttachmentsCount > 0}
                     <div class="attachments">
                         <svg style="height: 1em" stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke-width="2" d="M22,12 C22,12 19.0000009,15.0000004 13.0000004,21.0000004 C6.99999996,27.0000004 -2.00000007,18.0000004 3.99999994,12.0000004 C9.99999996,6.00000037 9,7.00000011 13,3.00000008 C17,-0.999999955 23,4.99999994 19,9.00000005 C15,13.0000002 12.0000004,16.0000007 9.99999995,18.0000004 C7.99999952,20 5,17 6.99999995,15.0000004 C8.99999991,13.0000007 16,6 16,6"></path></svg>
-                        {amountOfExistingAttachments}
+                        {existingAttachmentsCount}
                     </div>
                 {/if}
                 {#if amountOfTodosInCard(card) > 0}
@@ -273,7 +357,6 @@
                 {/if}
             </div>
         {/if}
-        {/await}
     </div>
 </div>
 

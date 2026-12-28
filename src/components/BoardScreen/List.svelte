@@ -39,6 +39,8 @@
     // pre-drag `cards` prop to tell which cards were filtered out vs. dragged out - otherwise filtered-out cards
     // would be overwritten and permanently deleted from the list when dropping a card.
     let displayedCards: CardInterface[] = $derived(cards);
+    // Shared between `use:dndzone` and `animate:flip` so svelte-dnd-action's drop timing matches the flip animation.
+    const cardFlipDurationMs = 200;
 
 
     $effect(() =>
@@ -171,10 +173,12 @@
         {/if}
     {/key}
     <div class="outerWrapper" bind:this={outerWrapperElement} onscroll={applyOverFlowedStyleClasses}>
-<!--This outerWrapper has `overflow:auto` allowing us to scroll. Whilst this cardsHolder has `overflow:visible` which makes it so the box-shadow doesn't appear cut off when hovering over a card-->
-        <div class="cardsHolder" use:dndzone={{items: displayedCards, type:"card", dropTargetStyle: {}, dragDisabled: dragDisabled, zoneTabIndex: -1, transformDraggedElement: handleDraggedElement}} onconsider={handleDndConsiderCards} onfinalize={handleDndFinalizeCards} onscroll={() => setDragDisabled(true)}>
+<!--This outerWrapper has `overflow:auto` allowing us to scroll. Whilst this cardsHolder has `overflow:visible` which makes it so the box-shadow doesn't appear cut off when hovering over a card.
+    `morphDisabled: true` prevents svelte-dnd-action from resizing/repositioning the floating dragged card to match its shadow placeholder (which caused cards grabbed near the bottom to jump).
+    `useCursorForDetection: true` detects drop slots under the pointer instead of the dragged card's geometric center, which feels much more natural on tall cards with cover images.-->
+        <div class="cardsHolder" use:dndzone={{items: displayedCards, type:"card", flipDurationMs: cardFlipDurationMs, morphDisabled: true, useCursorForDetection: true, dropTargetStyle: {}, dragDisabled: dragDisabled, zoneTabIndex: -1, zoneItemTabIndex: -1, transformDraggedElement: handleDraggedElement}} onconsider={handleDndConsiderCards} onfinalize={handleDndFinalizeCards} onscroll={() => setDragDisabled(true)}>
             {#each displayedCards as card (card.id)}
-                <div class="card" animate:flip="{{duration: 500}}">
+                <div class="card" animate:flip={{duration: cardFlipDurationMs}}>
                     {#if !shouldCardBeHidden(card)}
                         <Card {card} bind:list bind:showLabelsText/>
                     {/if}

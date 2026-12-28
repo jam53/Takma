@@ -6,6 +6,30 @@ import {imageExtensions} from "./TakmaDataFolderIO";
 import XXH from "xxhashjs";
 import ThumbnailWorker from "./Thumbnail.worker.ts?worker";
 
+// Synchronous in-memory map of already-resolved `convertFileSrc(...)` thumbnail URLs.
+// Even when a thumbnail already exists on disk, `getThumbnail(...)` is async because of Tauri IPC calls
+// (`join`, `getTempDirectoryPath`, `exists`), so a freshly mounted component (such as a svelte-dnd-action
+// shadow placeholder or dropped `<Card>`) would render `<img src="">` for a few frames and visibly blink.
+// `getCachedThumbnail(...)` lets callers grab the URL synchronously on frame 0 while `getThumbnail(...)`
+// still runs asynchronously right after to verify on disk / pick up newly generated thumbnails.
+const thumbnailUrlCache = new Map<string, string>();
+
+// Scoped by save directory for relative paths so switching save folders mid-session cannot return stale URLs.
+function getThumbnailCacheKey(imgPath: string, maxPixelSize: number, imgPathIsAbsolute: boolean): string
+{
+    const baseScope = imgPathIsAbsolute ? "abs" : SaveLoadManager.getSaveDirectoryPath();
+    return `${baseScope}:${maxPixelSize}:${imgPath}`;
+}
+
+/**
+ * Synchronously returns a previously resolved thumbnail URL from memory if available,
+ * avoiding a blank frame while `getThumbnail(...)` waits on async Tauri filesystem IPC calls.
+ */
+export function getCachedThumbnail(imgPath: string, maxPixelSize: number, imgPathIsAbsolute: boolean = false): string | undefined
+{
+    return thumbnailUrlCache.get(getThumbnailCacheKey(imgPath, maxPixelSize, imgPathIsAbsolute));
+}
+
 /**
  * Retrieves a thumbnail for the given image path and target size. If a cached thumbnail already exists, it returns the cached version.
  * Otherwise, it generates a new thumbnail in the background and returns the original full-resolution image immediately.
@@ -24,19 +48,30 @@ export async function getThumbnail(imgPath: string, maxPixelSize: number, imgPat
     let absoluteImgPath = imgPathIsAbsolute ? imgPath : await join(SaveLoadManager.getSaveDirectoryPath(), imgPath); // Image paths in Takma are stored relative to the save directory. This resolves the relative path to an absolute one.
     let absoluteThumbnailPath = await join(await SaveLoadManager.getTempDirectoryPath(), hashedImgName);
 
+    const cacheKey = getThumbnailCacheKey(imgPath, maxPixelSize, imgPathIsAbsolute);
+
     // We don't generate thumbnails for GIFs, to preserve their motion.
     if (absoluteImgPath.getFileExtension().toLowerCase() === "gif" || !imageExtensions.includes(absoluteImgPath.getFileExtension().toLowerCase()))
     {
-        return convertFileSrc(absoluteImgPath);
+        const url = convertFileSrc(absoluteImgPath);
+        thumbnailUrlCache.set(cacheKey, url);
+        return url;
     }
     else if (await exists(absoluteThumbnailPath))
     {
-        return convertFileSrc(absoluteThumbnailPath);
+        const url = convertFileSrc(absoluteThumbnailPath);
+        thumbnailUrlCache.set(cacheKey, url);
+        return url;
     }
     else
     {
-        generateThumbnailInWorker(absoluteImgPath, maxPixelSize, absoluteThumbnailPath); // We don't await this function since we want the thumbnail generation to happen in the background, instead we immediately return the full res image below
-        return convertFileSrc(absoluteImgPath); // Return the original full-resolution image while the thumbnail is being generated asynchronously.
+        generateThumbnailInWorker(absoluteImgPath, maxPixelSize, absoluteThumbnailPath).then(
+            url => thumbnailUrlCache.set(cacheKey, url),
+            () => {}
+        ); // We don't await this function since we want the thumbnail generation to happen in the background, instead we immediately return the full res image below
+        const url = convertFileSrc(absoluteImgPath); // Return the original full-resolution image while the thumbnail is being generated asynchronously.
+        thumbnailUrlCache.set(cacheKey, url);
+        return url;
     }
 }
 
