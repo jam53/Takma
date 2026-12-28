@@ -128,35 +128,10 @@
     {
         return !(cardContainsString(card, searchBarValue.value));
     }
-
-    let titleHolderElement: HTMLElement;
-    $effect(() =>
-    {
-        list.title; // Ensures the effect reruns to recalculate the list's maxHeight when the user changes its title
-        displayedCards.length; // Re-check overflowed state whenever cards are added, removed, or filtered
-
-        /*
-            Calculate the maximum height for the outer wrapper element (i.e. the list).
-            This is derived by subtracting various UI element heights and paddings from the total viewport height (100vh).
-
-            100vh        - screen height
-            4px          - the border width in the `.bodyNotMaximized` style class in `index.html`
-            30px         - height title bar in the `.titlebar` style class in `index.html`
-            2em          - navbar height in the `.containingDiv` style class in `NavBar.svelte`
-            (2 * 8px)    - (2 * height of the scrollbar at the bottom)
-            (2 * 0.5em)  - padding bottom and top of .listHolder in BoardScreen
-            (2 * 1px)    - (2 * width of the border of the lists)
-            5.25em        - the amount of space we want at the bottom, so some sort of a "padding"
-            ${...}       - height of the list title
-         */
-        titleHolderElement && outerWrapperElement && (outerWrapperElement.style.maxHeight = `calc(100vh - 4px - 30px - 2rem - (2 * 8px) - (2 * 0.5rem) - (2 * 1px) - 5.25rem - ${titleHolderElement.clientHeight}px)`);
-
-        applyOverFlowedStyleClasses();
-    });
 </script>
 
 <div class="list" in:slide|global={{delay: inTransitionDelay * 100}} onintrostart={scrollToCreateNewListDiv} onmouseenter={() => setDragDisabled(false)} oncontextmenu={e => e.stopPropagation()}>
-    <div class="titleHolder" bind:this={titleHolderElement}>
+    <div class="titleHolder">
         {#if !editingTitle}
             <span class="listTitle" onclick={() => editingTitle = true} style="height: 100%; min-height: 1em">
                 {list.title}
@@ -207,13 +182,29 @@
             {/if}
         </div>
     </div>
-    <div onmouseenter={() => setDragDisabled(true)} onmouseleave={() => setDragDisabled(false)}>
+    <div class="createNewCardWrapper" onmouseenter={() => setDragDisabled(true)} onmouseleave={() => setDragDisabled(false)}>
         <CreateNewCard bind:list {outerWrapperElement}/>
     </div>
 </div>
 
 <style>
     .list {
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        /*
+            Cap list height at 0.5rem above BoardScreen's bottom horizontal scrollbar.
+            Using a flex column on `.list` (instead of a hardcoded JS `maxHeight` on `.outerWrapper`) lets
+            `.outerWrapper` automatically adapt to multi-line list titles, the filter-match banner, different
+            `--list-font-size` values, and expanding/collapsing `CreateNewCard`.
+
+            100vh   - viewport height
+            30px    - title bar height in `index.html`
+            2.75rem - navbar total height in `NavBar.svelte` (`2em` height + `0.25em` top + `0.5em` bottom padding)
+            1rem    - `.listsHolder` top padding (`0.5rem`) + desired bottom gap above the scrollbar (`0.5rem`)
+            10px    - bottom horizontal scrollbar height (`::-webkit-scrollbar` in `index.html`)
+        */
+        max-height: calc(100vh - 30px - 2.75rem - 1rem - 10px);
         background-color: rgba(var(--background-color-rgb-values), 0.3);
         backdrop-filter: blur(10px);
         border-radius: 4px;
@@ -225,6 +216,10 @@
         border: 1px solid rgba(var(--background-color-rgb-values), 0.4);
         box-shadow: 0 0 0.6em rgba(var(--main-text-rgb-values), 0.25);
         cursor: pointer;
+    }
+
+    .createNewCardWrapper {
+        flex-shrink: 0;
     }
 
     .cardsHolder {
@@ -240,7 +235,8 @@
     }
 
     .outerWrapper {
-        /* max-height: gets set through js*/
+        flex: 1;
+        min-height: 0;
         overflow-y: auto;
     }
 
@@ -293,6 +289,7 @@
 
     .titleHolder {
         display: flex;
+        flex-shrink: 0;
         align-items: center;
         margin: 0.75em 0.5em 0 0.25em;
     }
@@ -310,6 +307,7 @@
     }
 
     .amountOfCardsMatchedFilter {
+        flex-shrink: 0;
         margin: 0.25em 1em 0 0.75em;
         font-weight: 200;
         color: rgba(var(--main-text-rgb-values), 0.75);

@@ -336,7 +336,9 @@
     .container {
         position: relative;
         z-index: 0;
-        height: calc(100vh - 4px - 30px - 2em - (2 * 8px) + 0.5em); /* 100vh - the borderwidth in the `.bodyNotMaximized` styleclass in `index.html` - height title bar in the `.titlebar` styleclass in `index.html` - navbar height in the `.containingDiv` styleclass in `NavBar.svelte` - (2 * height of the scrollbar at the bottom) + extra padding */
+        flex: 1;
+        min-height: 0;
+        box-sizing: border-box;
         display: flex;
         overflow-x: scroll;
         overflow-y: hidden;
