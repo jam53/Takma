@@ -1,7 +1,7 @@
 <script lang="ts">
     import {tweened} from "svelte/motion";
     import {cubicOut} from "svelte/easing";
-    import {slide} from "svelte/transition";
+    import {slide, type SlideParams} from "svelte/transition";
     import {dndzone} from "svelte-dnd-action";
     import {I18n} from "../../scripts/I18n/I18n";
     import PopupWindow from "../PopupWindow.svelte";
@@ -62,6 +62,28 @@
     let idTodoItemToFocus = $state("");
     let isDraggingTodos = $state(false);
     const todoFlipDurationMs = 200;
+
+    /**
+     * Wrapper around Svelte's `slide` transition for items that also use `animate:flip`.
+     * Svelte's `animate:flip` calls `fix()` on exiting items, setting `position: absolute` so siblings can flip into place immediately.
+     * For a height-collapsing `slide` transition that pulls content below out of flow and causes overlapping (e.g. another checklist or attachments snapping up underneath the sliding item).
+     * Clearing those inline styles before `slide` measures keeps the exiting item in normal flow so everything below glides up smoothly with it.
+     */
+    function inFlowSlide(node: Element, params?: SlideParams)
+    {
+        if ((params?.duration ?? 400) > 0)
+        {
+            const el = node as HTMLElement;
+            if (el.style.position === "absolute")
+            {
+                el.style.position = "";
+                el.style.width = "";
+                el.style.height = "";
+                el.style.transform = "";
+            }
+        }
+        return slide(node, params);
+    }
     /**
      * This function adds a new todo, focuses on it so the title can be edited and scrolls to the bottom of the todo list (i.e./lees: scroll to the "add new todo item" button of that checklist.
      * @param checklistId - The ID of the checklist to which a new todo item should be added
@@ -116,7 +138,7 @@
 {/if}
 {#each checklists as checklist, i (checklist.id)}
     <div animate:flip="{{duration: 500}}"
-         transition:slide={{duration: 200}}
+         transition:inFlowSlide={{duration: 200}}
          onintroend={() => {
              if (idAddTodoItemButtonToScrollTo === `addTodoButton-${checklist.id}`)
              {
@@ -229,7 +251,7 @@
                 {#each checklist.todos as todo, j (todo.id)}
                     <div class="todoContainer"
                          animate:flip={{duration: todoFlipDurationMs}}
-                         transition:slide={{duration: isDraggingTodos ? 0 : 160}}
+                         transition:inFlowSlide={{duration: isDraggingTodos ? 0 : 160}}
                          onintroend={() => {
                              if (idTodoItemToFocus === `todo-${todo.id}`)
                              {
