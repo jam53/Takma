@@ -187,6 +187,7 @@
                     <h2 style="margin-bottom: 0">{I18n.t("background")}</h2>
                     {#if !includedImagesInTakma.includes(selectedImg) && !customBoardBackgrounds.includes(selectedImg)}
                         <div class="saveImageForFutureContainer"
+                             transition:slide={{duration: 180}}
                              onclick={() => saveBoardBackgroundForFuture = !saveBoardBackgroundForFuture}
                         >
                             <input
