@@ -103,6 +103,7 @@
         border: none;
         width: 0;
         min-width: 0;
+        padding: 0;
         transition: 0.4s ease;
         field-sizing: content;
     }
@@ -111,6 +112,7 @@
         box-shadow: none;
         width: auto;
         min-width: 12em;
+        padding: 1px 2px;
     }
 
     .searchIcon {
