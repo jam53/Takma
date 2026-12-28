@@ -32,6 +32,7 @@
     import {openUrl} from "@tauri-apps/plugin-opener";
     import TextEditorActionButtons from "./TextEditorActionButtons.svelte";
     import {Markdown} from "@tiptap/markdown";
+    import {Marked, Tokenizer} from "marked";
     import Details, {DetailsContent, DetailsSummary} from "@tiptap/extension-details";
     import {getImageUrl} from "../../../scripts/ImageUrl";
     import {SaveLoadManager} from "../../../scripts/SaveLoad/SaveLoadManager";
@@ -132,6 +133,10 @@
                     element: floatingMenuElement,
                 }),
                 Markdown.configure({
+                    // Use a dedicated Marked instance per editor (instead of mutating the global `marked` singleton)
+                    // with intraword fallbacks for `*` and `~~` when CommonMark rejects valid combinations like
+                    // `a**bcd__efgh__**i` or `sdfq***__sffqsfd__***qsfdqsfd` next to punctuation delimiters.
+                    marked: createMarkedInstance(),
                     markedOptions: {
                         gfm: true,
                         breaks: true,
@@ -207,6 +212,27 @@
                     },
                 }),
                 Underline.extend({
+                    // Higher priority than Bold/Italic (100) so combined marks serialize as `__***text***__`
+                    // rather than `***__text__***`, keeping `*` delimiters adjacent to letters when nested.
+                    priority: 110,
+                    markdownTokenName: 'underline',
+                    // Parse `__text__` (and legacy `++text++`) directly inside Marked's inline lexer instead of
+                    // pre-processing raw markdown with a regex, so code blocks and inline code like `__init__`
+                    // are never mangled and nested markdown inside underlined spans parses cleanly.
+                    markdownTokenizer: {
+                        name: 'underline',
+                        level: 'inline',
+                        start(src: string) {
+                            const underscoreIdx = src.indexOf('__');
+                            const plusIdx = src.indexOf('++');
+                            if (underscoreIdx === -1) return plusIdx;
+                            if (plusIdx === -1) return underscoreIdx;
+                            return Math.min(underscoreIdx, plusIdx);
+                        },
+                        tokenize(src: string, _tokens: any, lexer: any) {
+                            return parseUnderlineToken(src, lexer);
+                        },
+                    },
                     // Add input rule for `__ __`
                     addInputRules() {
                         return [
@@ -217,19 +243,48 @@
                             }),
                         ];
                     },
+                    parseMarkdown(token: any, helpers: any) {
+                        return helpers.applyMark(this.name || 'underline', helpers.parseInline(token.tokens || []));
+                    },
                     // Ensure underline is serialized as `__text__` in Markdown instead of the default `++text++`
                     renderMarkdown: (mark: any, helpers: any) => {
                         return `__${helpers.renderChildren(mark)}__`;
                     },
                 }),
                 TextStyle.extend({
+                    // Higher priority than Underline (110) and Bold/Italic (100) so color spans wrap inner
+                    // markdown marks cleanly as `<span style="color: ...">...</span>`.
+                    priority: 120,
+                    markdownTokenName: 'textStyleColor',
+                    // Tokenize `<span style="color: ...">...</span>` natively in Marked's inline lexer and
+                    // recursively lex its inner content as Markdown. Without this, `@tiptap/markdown` merges
+                    // `<span ...>` through `</span>` as a raw HTML token and parses it via DOMParser, which
+                    // turns inner `**bold**` / `***__text__***` into literal text and causes exponential
+                    // backslash-escaping (`\\\\\\\*`) on subsequent saves.
+                    markdownTokenizer: {
+                        name: 'textStyleColor',
+                        level: 'inline',
+                        start(src: string) {
+                            return src.search(/<span\b[^>]*\bstyle\s*=\s*["'][^"']*color\s*:/i);
+                        },
+                        tokenize(src: string, _tokens: any, lexer: any) {
+                            const matched = matchBalancedColorSpan(src);
+                            if (!matched) return undefined;
+                            return {
+                                type: 'textStyleColor',
+                                raw: matched.raw,
+                                color: matched.color,
+                                text: matched.inner,
+                                tokens: lexer.inlineTokens(matched.inner),
+                            };
+                        },
+                    },
+                    parseMarkdown(token: any, helpers: any) {
+                        return helpers.applyMark('textStyle', helpers.parseInline(token.tokens || []), { color: token.color });
+                    },
                     renderMarkdown: (node: any, helpers: any) => {
                         const color = node.attrs?.color;
                         if (color) {
-                            // Wrap content with HTML span containing color style
-                            // Note: If multiple adjacent text nodes have different colors,
-                            // they may be grouped here. This is fixed in post-processing
-                            // by the fixGroupedColorSpans function.
                             return `<span style="color: ${color}">${helpers.renderChildren(node)}</span>`;
                         }
                         return helpers.renderChildren(node);
@@ -295,7 +350,6 @@
             },
             onUpdate: ({editor}) => {
                 let markdown = editor.getMarkdown();
-                markdown = fixGroupedColorSpans(markdown, editor);
                 markdown = denormalizeSpacesInImagePaths(markdown);
                 cardDescription = tiptapDetailsSummaryToMarkdownSyntax(markdown);
             },
@@ -309,10 +363,6 @@
                     const transaction = state.tr;
                     view.dispatch(transaction);
                 }
-                
-                // Post-process the content to inject color information from HTML spans
-                // This handles cases where inline HTML in markdown isn't recognized as HTML tokens
-                injectColorFromHTMLSpans(editor);
             },
         });
     });
@@ -479,29 +529,194 @@
         markdownContent = parseTakmaLinks(markdownContent);
         markdownContent = ensureBlockWrapperForImages(markdownContent);
         markdownContent = markdownDetailsSummaryToTiptapSyntax(markdownContent);
-        markdownContent = convertDoubleUnderscoreUnderlineToPlusSyntax(markdownContent);
         markdownContent = normalizeSpacesInImagePaths(markdownContent);
 
         return markdownContent;
     }
 
     /**
-     * Converts Markdown underline written as `__text__` into Tiptap's default underline
-     * syntax `++text++` before the Markdown content is parsed by the Tiptap Markdown
-     * extension.
-     *
-     * This ensures that:
-     * - existing content stored with `__underline__` is interpreted as underline (not bold),
-     * - while our custom `renderMarkdown` on the underline mark still serializes back to `__text__`.
+     * Returns true if the character at `index` is preceded by an odd number of backslashes.
      */
-    function convertDoubleUnderscoreUnderlineToPlusSyntax(markdownContent: string): string {
-        // Match any `__text__` span (no newlines inside), and convert it to `++text++`
-        // so that Tiptap's Markdown parser treats it as underline, not bold.
-        const underlineRegex = /__(?!\s+__)([^_\n]+?)__(?!_)/gm;
+    function isEscapedAt(str: string, index: number): boolean {
+        let backslashes = 0;
+        for (let b = index - 1; b >= 0 && str[b] === "\\"; b--) {
+            backslashes++;
+        }
+        return backslashes % 2 === 1;
+    }
 
-        return markdownContent.replace(underlineRegex, (match, content) => {
-            return `++${content}++`;
+    /**
+     * Matches a balanced `<span style="...color: ...">...</span>` starting at index 0 of `src`,
+     * tracking nested `<span>` depth so inner spans (such as `data-takma-link` spans) don't
+     * prematurely close the outer colored span.
+     */
+    function matchBalancedColorSpan(src: string): { raw: string; inner: string; color: string } | null {
+        const openMatch = src.match(/^<span\b([^>]*)>/i);
+        if (!openMatch) return null;
+
+        const styleMatch = openMatch[1].match(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+        if (!styleMatch) return null;
+
+        const styleVal = styleMatch[1] ?? styleMatch[2] ?? "";
+        const colorMatch = styleVal.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
+        if (!colorMatch) return null;
+
+        const color = colorMatch[1].trim();
+        if (!color) return null;
+
+        const openTagLen = openMatch[0].length;
+        const tagRegex = /<\/?span\b[^>]*>/gi;
+        tagRegex.lastIndex = openTagLen;
+        let depth = 1;
+        let match;
+        while ((match = tagRegex.exec(src)) !== null) {
+            if (match[0].startsWith("</")) {
+                depth--;
+                if (depth === 0) {
+                    return {
+                        raw: src.slice(0, match.index + match[0].length),
+                        inner: src.slice(openTagLen, match.index),
+                        color,
+                    };
+                }
+            } else if (!match[0].endsWith("/>")) {
+                depth++;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Inline Marked tokenizer for Takma's `__text__` underline syntax (and legacy `++text++`),
+     * recursively lexing the inner content so nested bold/italic/color marks parse properly.
+     */
+    function parseUnderlineToken(src: string, lexer: any) {
+        const delim = src.startsWith("__") ? "__" : src.startsWith("++") ? "++" : null;
+        if (!delim) return undefined;
+        // Reject triple delimiters (`___`/`+++`) or delimiters followed immediately by whitespace
+        if (src.length <= 4 || src[2] === delim[0] || /\s/.test(src[2])) return undefined;
+
+        const lineEnd = src.indexOf("\n");
+        const line = lineEnd === -1 ? src : src.slice(0, lineEnd);
+
+        for (let i = 3; i < line.length - 1; i++) {
+            if (line[i] !== delim[0] || line[i + 1] !== delim[0] || isEscapedAt(line, i)) continue;
+            let runEnd = i;
+            while (runEnd < line.length && line[runEnd] === delim[0]) runEnd++;
+            const closeLen = runEnd - i;
+            if (closeLen === 2 && !/\s/.test(line[i - 1])) {
+                const raw = line.slice(0, i + 2);
+                const inner = line.slice(2, i);
+                if (inner.length === 0) return undefined;
+                return {
+                    type: "underline",
+                    raw,
+                    text: inner,
+                    tokens: lexer.inlineTokens(inner),
+                };
+            }
+            i = runEnd - 1;
+        }
+        return undefined;
+    }
+
+    /**
+     * Fallback for asterisk emphasis (`*`, `**`, `***`) when CommonMark's punctuation-flanking
+     * rule rejects valid intraword mark combinations (e.g. `a**bcd__efgh__**i` or legacy
+     * `sdfq***__sffqsfd__***qsfdqsfd`) because `*` sits between a letter and punctuation.
+     */
+    function parseIntrawordAsteriskEmphasis(src: string, lexer: any) {
+        const openMatch = src.match(/^(\*{1,3})(?!\s|\*)/);
+        if (!openMatch) return undefined;
+        const openLen = openMatch[1].length;
+
+        const lineEnd = src.indexOf("\n");
+        const line = lineEnd === -1 ? src : src.slice(0, lineEnd);
+
+        for (let i = openLen + 1; i < line.length; i++) {
+            if (line[i] !== "*" || isEscapedAt(line, i)) continue;
+
+            let runEnd = i;
+            while (runEnd < line.length && line[runEnd] === "*") runEnd++;
+            const closeLen = runEnd - i;
+
+            const compatibleClose =
+                openLen === 1 ? (closeLen === 1 || closeLen === 3) :
+                openLen === 2 ? (closeLen === 2 || closeLen === 3) :
+                closeLen >= 3;
+
+            if (i > openLen && !/\s/.test(line[i - 1]) && compatibleClose) {
+                const consumeLen = openLen === 1 || openLen === 3 ? 1 : 2;
+                const raw = line.slice(0, i + openLen);
+                const inner = raw.slice(consumeLen, raw.length - consumeLen);
+                if (inner.length === 0) return undefined;
+                return {
+                    type: consumeLen === 1 ? "em" : "strong",
+                    raw,
+                    text: inner,
+                    tokens: lexer.inlineTokens(inner),
+                };
+            }
+            i = runEnd - 1;
+        }
+        return undefined;
+    }
+
+    /**
+     * Fallback for GFM strikethrough (`~~text~~`) when CommonMark's punctuation-flanking rule
+     * rejects intraword combinations such as `a~~**bcd**~~e`.
+     */
+    function parseIntrawordStrikethrough(src: string, lexer: any) {
+        if (!/^~~(?!\s|~)/.test(src)) return undefined;
+
+        const lineEnd = src.indexOf("\n");
+        const line = lineEnd === -1 ? src : src.slice(0, lineEnd);
+
+        for (let i = 3; i < line.length - 1; i++) {
+            if (line[i] !== "~" || line[i + 1] !== "~" || isEscapedAt(line, i)) continue;
+            let runEnd = i;
+            while (runEnd < line.length && line[runEnd] === "~") runEnd++;
+            const closeLen = runEnd - i;
+            if (closeLen === 2 && !/\s/.test(line[i - 1])) {
+                const raw = line.slice(0, i + 2);
+                const inner = line.slice(2, i);
+                if (inner.length === 0) return undefined;
+                return {
+                    type: "del",
+                    raw,
+                    text: inner,
+                    tokens: lexer.inlineTokens(inner),
+                };
+            }
+            i = runEnd - 1;
+        }
+        return undefined;
+    }
+
+    /**
+     * Creates a fresh Marked instance for each editor so custom extensions never accumulate on
+     * Marked's global singleton across card opens, and delegates to standard CommonMark rules first
+     * before applying intraword fallbacks for `*` and `~~`.
+     */
+    function createMarkedInstance(): Marked {
+        const instance = new Marked({ gfm: true, breaks: true });
+        instance.use({
+            tokenizer: {
+                emStrong(src: string, maskedSrc: string, prevChar: string = "") {
+                    const standard = Tokenizer.prototype.emStrong.call(this, src, maskedSrc, prevChar);
+                    if (standard) return standard;
+                    // Never fall back on `_` so snake_case identifiers like `my_var_name` stay plain text
+                    if (src[0] !== "*") return undefined;
+                    return parseIntrawordAsteriskEmphasis(src, this.lexer);
+                },
+                del(src: string, maskedSrc: string, prevChar: string = "") {
+                    const standard = Tokenizer.prototype.del.call(this, src, maskedSrc, prevChar);
+                    if (standard) return standard;
+                    return parseIntrawordStrikethrough(src, this.lexer);
+                },
+            },
         });
+        return instance;
     }
 
     /**
@@ -657,271 +872,6 @@ ${contentText}
         }
 
         return text;
-    }
-
-    /**
-     * Fixes incorrectly grouped color spans in markdown.
-     * When multiple adjacent text nodes have different colors, Tiptap's markdown renderer
-     * sometimes groups them into a single span. This function splits them correctly.
-     */
-    function fixGroupedColorSpans(markdown: string, editor: Editor): string {
-        if (!editor) return markdown;
-
-        // Get the editor's JSON to see what colors each character should have
-        const json = editor.getJSON();
-        if (!json.content) return markdown;
-
-        // Build a map of character positions to their colors
-        const colorMap: Array<{ text: string; color: string | null; index: number }> = [];
-
-        function traverseNode(node: any, textOffset: number): number {
-            if (node.type === 'text' && node.text) {
-                const colorMark = node.marks?.find((m: any) => m.type === 'textStyle' && m.attrs?.color);
-                const color = colorMark?.attrs?.color || null;
-
-                for (let i = 0; i < node.text.length; i++) {
-                    colorMap.push({
-                        text: node.text[i],
-                        color,
-                        index: textOffset + i
-                    });
-                }
-
-                return textOffset + node.text.length;
-            }
-
-            if (node.content && Array.isArray(node.content)) {
-                let currentOffset = textOffset;
-                for (const child of node.content) {
-                    currentOffset = traverseNode(child, currentOffset);
-                }
-                return currentOffset;
-            }
-
-            return textOffset;
-        }
-
-        traverseNode(json, 0);
-
-        // Find all color spans in the markdown
-        const colorSpanRegex = /<span\s+style\s*=\s*["']color:\s*([^"']+)["'][^>]*>(.*?)<\/span>/gis;
-        const matches: Array<{ fullMatch: string; color: string; content: string; index: number }> = [];
-
-        let match;
-        while ((match = colorSpanRegex.exec(markdown)) !== null) {
-            matches.push({
-                fullMatch: match[0],
-                color: match[1].trim(),
-                content: match[2],
-                index: match.index
-            });
-        }
-
-        // Process each color span
-        let result = markdown;
-        let offset = 0; // Track offset from previous replacements
-
-        for (const spanMatch of matches) {
-            const spanContent = spanMatch.content;
-
-            // Find the position of this span's content in the color map
-            // We need to find where this text appears in the editor's content
-            const spanStartInMarkdown = spanMatch.index + offset;
-
-            // Try to find the text in the color map
-            // Since we don't have exact position mapping, we'll search for the text pattern
-            let foundStart = -1;
-            for (let i = 0; i < colorMap.length - spanContent.length + 1; i++) {
-                const segment = colorMap.slice(i, i + spanContent.length).map(c => c.text).join('');
-                if (segment === spanContent) {
-                    foundStart = i;
-                    break;
-                }
-            }
-
-            // If we found the text and it has multiple colors, split it
-            if (foundStart !== -1 && spanContent.length > 1) {
-                const segmentColors = colorMap.slice(foundStart, foundStart + spanContent.length).map(c => c.color);
-                const uniqueColors = new Set(segmentColors.filter(Boolean));
-
-                // If there are multiple colors, split the span
-                if (uniqueColors.size > 1) {
-                    let splitContent = '';
-                    let currentColor: string | null = null;
-                    let currentText = '';
-
-                    for (let i = 0; i < spanContent.length; i++) {
-                        const charColor = colorMap[foundStart + i]?.color || null;
-
-                        if (charColor !== currentColor) {
-                            // Color changed - close previous span and start new one
-                            if (currentText) {
-                                if (currentColor) {
-                                    splitContent += `<span style="color: ${currentColor}">${currentText}</span>`;
-                                } else {
-                                    splitContent += currentText;
-                                }
-                            }
-                            currentColor = charColor;
-                            currentText = spanContent[i];
-                        } else {
-                            currentText += spanContent[i];
-                        }
-                    }
-
-                    // Close the last span
-                    if (currentText) {
-                        if (currentColor) {
-                            splitContent += `<span style="color: ${currentColor}">${currentText}</span>`;
-                        } else {
-                            splitContent += currentText;
-                        }
-                    }
-
-                    // Replace the grouped span with the split version
-                    const before = result.substring(0, spanStartInMarkdown);
-                    const after = result.substring(spanStartInMarkdown + spanMatch.fullMatch.length);
-                    result = before + splitContent + after;
-                    offset += splitContent.length - spanMatch.fullMatch.length;
-                }
-            }
-        }
-
-        return result;
-    }
-
-    /**
-     * Post-processes the editor content to inject color information from HTML spans in the original markdown.
-     * This handles cases where inline HTML in markdown isn't recognized as HTML tokens by the parser.
-     */
-    function injectColorFromHTMLSpans(editor: Editor) {
-        if (!editor) return;
-        
-        // Get the original markdown to find HTML color spans
-        const originalMarkdown = cardDescription;
-        if (!originalMarkdown) return;
-
-        // Find all HTML color spans in the markdown
-        const colorSpanRegex = /<span\s+style\s*=\s*["']([^"']*color[^"']*)["'][^>]*>(.*?)<\/span>/gis;
-        const colorSpans: Array<{ color: string; text: string; index: number }> = [];
-
-        let match;
-        while ((match = colorSpanRegex.exec(originalMarkdown)) !== null) {
-            const styleAttr = match[1];
-            const content = match[2];
-            const colorMatch = styleAttr.match(/color\s*:\s*([^;]+)/i);
-
-            if (colorMatch) {
-                const color = colorMatch[1].trim();
-                // Find the position of this span in the markdown (before HTML tags)
-                const beforeSpan = originalMarkdown.substring(0, match.index);
-                const plainTextBefore = beforeSpan.replace(/<[^>]+>/g, ''); // Remove all HTML tags
-                const textIndex = plainTextBefore.length;
-
-                colorSpans.push({
-                    color,
-                    text: content,
-                    index: textIndex
-                });
-            }
-        }
-
-        if (colorSpans.length === 0) return;
-
-        // Get the current editor JSON and create a deep copy to modify
-        const json = JSON.parse(JSON.stringify(editor.getJSON()));
-        if (!json.content) return;
-
-        // Traverse the JSON to find text nodes and apply color marks
-        function applyColorsToNode(node: any, textOffset: number, usedSpans: Set<number>): number {
-            if (node.type === 'text' && node.text) {
-                const nodeStart = textOffset;
-                const nodeEnd = textOffset + node.text.length;
-                
-                // Check each color span to see if it matches this text node
-                for (let i = 0; i < colorSpans.length; i++) {
-                    if (usedSpans.has(i)) continue; // Skip already used spans
-                    
-                    const span = colorSpans[i];
-                    const spanStart = span.index;
-                    const spanEnd = span.index + span.text.length;
-                    
-                    // Try to find the span's text in this node's text
-                    // We use a more flexible matching approach
-                    const textIndex = node.text.indexOf(span.text);
-                    
-                    if (textIndex !== -1) {
-                        // Found the text in this node
-                        // Check if the position is approximately correct
-                        const expectedRelativeStart = Math.max(0, spanStart - nodeStart);
-                        const positionDiff = Math.abs(textIndex - expectedRelativeStart);
-                        
-                        // Allow small position differences (markdown parser might split differently)
-                        if (positionDiff <= 5 || textIndex === 0) {
-                            // Check if this is an exact match (entire node)
-                            const isExactMatch = textIndex === 0 && span.text.length === node.text.length;
-                            
-                            if (isExactMatch) {
-                                // Exact match - apply color to entire node
-                                // Create a new marks array to ensure proper structure
-                                const existingMarks = (node.marks || []).filter((m: any) => m.type !== 'textStyle');
-                                const newMarks = [
-                                    ...existingMarks,
-                                    {
-                                        type: 'textStyle',
-                                        attrs: { color: span.color }
-                                    }
-                                ];
-                                node.marks = newMarks;
-                                
-                                // Applied color `span.color` to text node: `node.text`
-                                
-                                usedSpans.add(i);
-                                break; // Only apply one color per node
-                            } else if (textIndex === 0 && node.text.startsWith(span.text)) {
-                                // Partial match at the start - apply color to entire node for now
-                                // (Ideally we'd split, but this is a workaround)
-                                const existingMarks = (node.marks || []).filter((m: any) => m.type !== 'textStyle');
-                                const newMarks = [
-                                    ...existingMarks,
-                                    {
-                                        type: 'textStyle',
-                                        attrs: { color: span.color }
-                                    }
-                                ];
-                                node.marks = newMarks;
-                                
-                                // Applied color `span.color` to partial text node: `node.text` (matched `span.text`);
-                                
-                                usedSpans.add(i);
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                return textOffset + node.text.length;
-            }
-
-            if (node.content && Array.isArray(node.content)) {
-                let currentOffset = textOffset;
-                for (const child of node.content) {
-                    currentOffset = applyColorsToNode(child, currentOffset, usedSpans);
-                }
-                return currentOffset;
-            }
-
-            return textOffset;
-        }
-        
-        // Track which spans have been used
-        const usedSpans = new Set<number>();
-
-        // Apply colors to all nodes
-        applyColorsToNode(json, 0, usedSpans);
-
-        // Update the editor with the modified JSON
-        editor.commands.setContent(json);
     }
 
     /**
