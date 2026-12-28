@@ -37,7 +37,8 @@
 
     const activeLanguage = I18n.getActiveLanguageCode();
     let menuItems = I18n.getLanguageOptions().map(lang => ({
-        name: lang.code,
+        // Prefix with `lang-` so Croatian (`hr`) doesn't collide with OptionsMenu's `"hr"` divider sentinel.
+        name: `lang-${lang.code}`,
         onClick: async () => { await setDisplayLanguage(lang.code); refreshWelcomeScreen(); },
         displayText: lang.label,
         searchTerms: lang.searchTerms,
