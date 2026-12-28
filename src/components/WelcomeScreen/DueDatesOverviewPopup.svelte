@@ -40,8 +40,8 @@
     </style>
 </svelte:head>
 <script lang="ts">
-    import {blur, slide} from "svelte/transition";
-    import {onMount} from "svelte";
+    import {blur, fade, slide} from "svelte/transition";
+    import {onMount, tick} from "svelte";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {dueDatesOverviewPopupIsVisible, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
     import {I18n} from "../../scripts/I18n/I18n";
@@ -51,6 +51,49 @@
 
     let showPopup = $state(true); dueDatesOverviewPopupIsVisible.value = true;
     let showCalendarView = $state(false);
+    let popupElement: HTMLElement | null = $state(null);
+    let resizeTransitionTimer: ReturnType<typeof setTimeout> | undefined;
+
+    async function toggleCalendarView()
+    {
+        if (!popupElement || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        {
+            showCalendarView = !showCalendarView;
+            return;
+        }
+
+        clearTimeout(resizeTransitionTimer);
+        const startRect = popupElement.getBoundingClientRect();
+
+        showCalendarView = !showCalendarView;
+        await tick();
+
+        // Measure the natural target size (including max-height/scrollbar) before locking for the transition
+        popupElement.style.transition = "";
+        popupElement.style.width = "";
+        popupElement.style.height = "";
+        popupElement.style.overflow = "";
+        const targetRect = popupElement.getBoundingClientRect();
+
+        popupElement.style.width = `${startRect.width}px`;
+        popupElement.style.height = `${startRect.height}px`;
+        popupElement.style.overflow = "hidden";
+        popupElement.getBoundingClientRect();
+
+        popupElement.style.transition = "width 0.3s cubic-bezier(0.22, 1, 0.36, 1), height 0.3s cubic-bezier(0.22, 1, 0.36, 1)";
+        popupElement.style.width = `${targetRect.width}px`;
+        popupElement.style.height = `${targetRect.height}px`;
+
+        resizeTransitionTimer = setTimeout(() => {
+            if (popupElement)
+            {
+                popupElement.style.width = "";
+                popupElement.style.height = "";
+                popupElement.style.transition = "";
+                popupElement.style.overflow = "";
+            }
+        }, 310);
+    }
 
     onMount(() =>
     {
@@ -75,6 +118,14 @@
 
     function closePopup()
     {
+        clearTimeout(resizeTransitionTimer);
+        if (popupElement)
+        {
+            popupElement.style.transition = "";
+            popupElement.style.width = "";
+            popupElement.style.height = "";
+            popupElement.style.overflow = "";
+        }
         showPopup = false; dueDatesOverviewPopupIsVisible.value = false;
         removeKeyDownListeners();
     }
@@ -298,7 +349,7 @@
 
 {#if showPopup}
     <div transition:blur|global class="overlay" onclick={closePopup}>
-        <div transition:slide|global class="popup" onclick={(e) => e.stopPropagation()}>
+        <div bind:this={popupElement} transition:slide|global class="popup" onclick={(e) => e.stopPropagation()}>
             <!-- When the user clicks outside the popup, the popup should close. However, when the user clicks on the popup itself, the click event should not be captured by the containing/overlay div. In order to prevent the click event from propagating up to the overlay and triggering the closure of the popup, e.stopPropagation() is called-->
             <div class="titleDiv">
                 {#if selectedBoardId.value === ""}
@@ -312,7 +363,7 @@
             </div>
             <hr/>
             <button class="calendarListButton"
-                    onclick={() => showCalendarView = !showCalendarView}
+                    onclick={toggleCalendarView}
             >
                 {#if showCalendarView}
                     <svg style="width: 1.5em; height: 1.5em" stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5"></path></svg>
@@ -324,31 +375,33 @@
                 </span>
             </button>
             {#if !showCalendarView}
-                {#if getAllCardsWithDueDates().length === 0 && selectedBoardId.value === ""}
-                    <span>{I18n.t("noCardsWithDueDates")}</span>
-                {:else if getAllCardsWithDueDates().length === 0 && selectedBoardId.value !== ""}
-                    <span>{I18n.t("noCardsWithDueDatesOnThisBoard")}</span>
-                {/if}
-                {#each calculateAllDueDates() as dueDateValue}
-                    {#if dueDateValue.dueDates.length > 0}
-                        <h2>{dueDateValue.title}</h2>
+                <div in:fade={{duration: 200}}>
+                    {#if getAllCardsWithDueDates().length === 0 && selectedBoardId.value === ""}
+                        <span>{I18n.t("noCardsWithDueDates")}</span>
+                    {:else if getAllCardsWithDueDates().length === 0 && selectedBoardId.value !== ""}
+                        <span>{I18n.t("noCardsWithDueDatesOnThisBoard")}</span>
                     {/if}
-                    {#each dueDateValue.dueDates as dueDateItem}
-                        <div class="dueDateItem" class:danger={dueDateValue.color === "danger"} class:warning={dueDateValue.color === "warning"} class:success={dueDateValue.color === "success"}
-                             onclick={() => openCard(dueDateItem.boardId, dueDateItem.cardId)}
-                        >
-                            <h4>
-                                {@html escapeHtml(dueDateItem.cardTitle) + " | <b>" + escapeHtml(dueDateItem.boardOrListTitle) + "</b>"}
-                            </h4>
-                            <hr>
-                            <span>
-                                {(new Date(parseInt(dueDateItem.dueDate))).toLocaleString(SaveLoadManager.getData().displayLanguage, dueDateItem.dueDateIsAllDayEvent ? {dateStyle: "full"} : {dateStyle: "full", timeStyle: "short", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12"})}
-                            </span>
-                        </div>
+                    {#each calculateAllDueDates() as dueDateValue}
+                        {#if dueDateValue.dueDates.length > 0}
+                            <h2>{dueDateValue.title}</h2>
+                        {/if}
+                        {#each dueDateValue.dueDates as dueDateItem}
+                            <div class="dueDateItem" class:danger={dueDateValue.color === "danger"} class:warning={dueDateValue.color === "warning"} class:success={dueDateValue.color === "success"}
+                                 onclick={() => openCard(dueDateItem.boardId, dueDateItem.cardId)}
+                            >
+                                <h4>
+                                    {@html escapeHtml(dueDateItem.cardTitle) + " | <b>" + escapeHtml(dueDateItem.boardOrListTitle) + "</b>"}
+                                </h4>
+                                <hr>
+                                <span>
+                                    {(new Date(parseInt(dueDateItem.dueDate))).toLocaleString(SaveLoadManager.getData().displayLanguage, dueDateItem.dueDateIsAllDayEvent ? {dateStyle: "full"} : {dateStyle: "full", timeStyle: "short", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12"})}
+                                </span>
+                            </div>
+                        {/each}
                     {/each}
-                {/each}
+                </div>
             {:else}
-                <div class="ec-wrapper" class:ec-dark={SaveLoadManager.getData().darkTheme}>
+                <div class="ec-wrapper" class:ec-dark={SaveLoadManager.getData().darkTheme} in:fade={{duration: 200}}>
                     <Calendar plugins={[TimeGrid, DayGrid]} options={getCalendarOptions()} />
                 </div>
             {/if}
@@ -377,6 +430,7 @@
         padding: 1rem;
         border-radius: 0.5rem;
         box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.3);
+        box-sizing: border-box;
 
         max-height: 80vh;
         overflow: auto;
