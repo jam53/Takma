@@ -51,7 +51,7 @@
 
     <div class="labels">
         {#each labels as label}
-            <div style="background-color: {label.color}">
+            <div style="background-color: {label.color}" title={label.title ?? ""}>
                 <span style="color: {label.titleColor ?? '#ffffff'}">
                     {label.title ?? ""}
                 </span>
@@ -109,12 +109,8 @@
     }
 
     .labels {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5em;
-    }
-
-    .labels {
+        width: 0;
+        min-width: 100%;
         padding-bottom: 0.5em;
         display: flex;
         gap: 0.5em;
@@ -128,6 +124,7 @@
     .labels div {
         height: 1.5em;
         min-width: 2.5em;
+        max-width: 100%;
         border-radius: 4px;
         transition: 0.2s;
         display: flex;
@@ -140,7 +137,7 @@
         text-overflow: ellipsis;
         overflow: hidden;
         white-space: nowrap;
-        max-width: 30em;
+        min-width: 0;
     }
 
     hr {

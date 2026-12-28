@@ -537,6 +537,7 @@
                             {#each cardLabelIds as labelId (labelId)}
                                 {@const label = getCardLabel(labelId, invalidateLabels.value)}
                                 <div style="background-color: {label?.color}"
+                                     title={label?.title}
                                      onclick={mountLabelsPopup}
                                      animate:slideLabelPosition={{duration: 180}}
                                      transition:scale={{duration: 150}}
@@ -835,11 +836,13 @@
     }
 
     .cardMainAreaHolder {
-        width: 100%;
+        flex: 1;
+        min-width: 0;
     }
 
     .cardActionsHolder {
         width: 11em;
+        flex-shrink: 0;
         display: flex;
         flex-direction: column;
         gap: 0.5em;
@@ -889,6 +892,8 @@
 
     .labels {
         position: relative;
+        width: 0;
+        min-width: 100%;
         padding-bottom: 0.5em;
         display: flex;
         gap: 0.5em;
@@ -898,6 +903,7 @@
     .labels div {
         height: 1.5em;
         min-width: 2.5em;
+        max-width: 100%;
         border-radius: 4px;
         cursor: pointer;
         transition: filter 0.2s, background-color 0.2s;
@@ -915,7 +921,7 @@
         text-overflow: ellipsis;
         overflow: hidden;
         white-space: nowrap;
-        max-width: 30em;
+        min-width: 0;
     }
 
     .fullScreenButton {
