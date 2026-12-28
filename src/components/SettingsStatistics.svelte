@@ -1,4 +1,5 @@
 <script lang="ts">
+    import {fade, slide} from "svelte/transition";
     import {TakmaData} from "../scripts/SaveLoad/TakmaData";
     import {imageExtensions} from "../scripts/TakmaDataFolderIO";
     import {I18n} from "../scripts/I18n/I18n";
@@ -1232,45 +1233,49 @@
         </div>
 
         {#if selectedDayDetails}
-            <div class="dayInspector">
-                <div class="dayInspectorHeader">
-                    <span class="dayInspectorTitle">
-                        {selectedDayDetails.formattedDate} ({selectedDayDetails.totalCount})
-                    </span>
-                    <button class="dayInspectorClose" onclick={() => selectedHeatmapDateKey = null} aria-label="Close">
-                        ×
-                    </button>
-                </div>
-                {#if selectedDayDetails.totalCount === 0}
-                    <span class="dayInspectorEmpty">{I18n.t("noItemsCreatedOnDay")}</span>
-                {:else}
-                    {#if selectedDayDetails.items.length > 0}
-                        <div class="dayInspectorList">
-                            {#each selectedDayDetails.items as item}
-                                <button class="dayInspectorItem"
-                                        onclick={() => {
-                                            if (item.cardId) onOpenCard(item.boardId, item.cardId);
-                                            else onOpenBoard(item.boardId);
-                                        }}
-                                >
-                                    <span class="dayItemKind">{formatItemKind(item.kind)}</span>
-                                    <span class="dayItemTitle">{item.title}</span>
-                                    <span class="dayItemMeta">
-                                        {#if item.kind !== "board"}
-                                            {item.boardTitle} ·
-                                        {/if}
-                                        {formatTimeOfDay(item.timestamp)}
-                                    </span>
-                                </button>
-                            {/each}
+            <div class="dayInspector" transition:slide={{duration: 180}}>
+                {#key selectedHeatmapDateKey}
+                    <div class="dayInspectorBody" in:fade={{duration: 120}}>
+                        <div class="dayInspectorHeader">
+                            <span class="dayInspectorTitle">
+                                {selectedDayDetails.formattedDate} ({selectedDayDetails.totalCount})
+                            </span>
+                            <button class="dayInspectorClose" onclick={() => selectedHeatmapDateKey = null} aria-label="Close">
+                                ×
+                            </button>
                         </div>
-                    {/if}
-                    {#if selectedDayDetails.deletedCount > 0}
-                        <span class="dayInspectorEmpty">
-                            {selectedDayDetails.items.length > 0 ? "+" : ""}{selectedDayDetails.deletedCount} {I18n.t("deleted").toLowerCase()}
-                        </span>
-                    {/if}
-                {/if}
+                        {#if selectedDayDetails.totalCount === 0}
+                            <span class="dayInspectorEmpty">{I18n.t("noItemsCreatedOnDay")}</span>
+                        {:else}
+                            {#if selectedDayDetails.items.length > 0}
+                                <div class="dayInspectorList">
+                                    {#each selectedDayDetails.items as item}
+                                        <button class="dayInspectorItem"
+                                                onclick={() => {
+                                                    if (item.cardId) onOpenCard(item.boardId, item.cardId);
+                                                    else onOpenBoard(item.boardId);
+                                                }}
+                                        >
+                                            <span class="dayItemKind">{formatItemKind(item.kind)}</span>
+                                            <span class="dayItemTitle">{item.title}</span>
+                                            <span class="dayItemMeta">
+                                                {#if item.kind !== "board"}
+                                                    {item.boardTitle} ·
+                                                {/if}
+                                                {formatTimeOfDay(item.timestamp)}
+                                            </span>
+                                        </button>
+                                    {/each}
+                                </div>
+                            {/if}
+                            {#if selectedDayDetails.deletedCount > 0}
+                                <span class="dayInspectorEmpty">
+                                    {selectedDayDetails.items.length > 0 ? "+" : ""}{selectedDayDetails.deletedCount} {I18n.t("deleted").toLowerCase()}
+                                </span>
+                            {/if}
+                        {/if}
+                    </div>
+                {/key}
             </div>
         {/if}
     </div>
@@ -1959,6 +1964,9 @@
         padding: 0.6em 0.75em;
         border-radius: 5px;
         background-color: rgba(var(--main-text-rgb-values), 0.04);
+    }
+
+    .dayInspectorBody {
         display: flex;
         flex-direction: column;
         gap: 0.45em;
