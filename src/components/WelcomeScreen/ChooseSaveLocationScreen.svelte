@@ -7,7 +7,10 @@
     import {invoke} from "@tauri-apps/api/core";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {mount} from "svelte";
+    import {fade, fly} from "svelte/transition";
     import PopupWindow from "../PopupWindow.svelte";
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     async function setSaveLocation(saveDirectoryPath: string)
     {
@@ -52,15 +55,15 @@
     }
 </script>
 
-<h1 class="title">
+<h1 class="title" in:fly|global={{y: reduceMotion ? 0 : 12, duration: reduceMotion ? 0 : 280}}>
     {I18n.t("storeDataLocation")}
 </h1>
 <div class="optionsHolder">
     <div>
-        <span class="defaultTag">
+        <span class="defaultTag" in:fly|global={{y: reduceMotion ? 0 : 12, duration: reduceMotion ? 0 : 280, delay: reduceMotion ? 0 : 80}}>
             {I18n.t("default")}
         </span>
-        <div class="option" onclick={async () => await setSaveLocation(await appLocalDataDir())}>
+        <div class="option" in:fly|global={{y: reduceMotion ? 0 : 12, duration: reduceMotion ? 0 : 280, delay: reduceMotion ? 0 : 80}} onclick={async () => await setSaveLocation(await appLocalDataDir())}>
             <h1>
                 {I18n.t("appDataFolder")}
             </h1>
@@ -78,7 +81,7 @@
         <span class="defaultTag" style="visibility: hidden">
             {I18n.t("default")}
         </span>
-        <div class="option" onclick={async () => await handleDirectorySelection()}>
+        <div class="option" in:fly|global={{y: reduceMotion ? 0 : 12, duration: reduceMotion ? 0 : 280, delay: reduceMotion ? 0 : 80}} onclick={async () => await handleDirectorySelection()}>
             <h1>
                 {I18n.t("customSaveLocation")}
             </h1>
@@ -92,7 +95,7 @@
     </div>
 </div>
 <div class="licenseAgreement">
-    <span>
+    <span in:fade|global={{duration: reduceMotion ? 0 : 240, delay: reduceMotion ? 0 : 140}}>
         {I18n.t("acceptTermsAndConditions")}<a onclick={async () => openPath(await resolveResource("resources/LICENSE.txt"))}>{I18n.t("licenseAgreement")}</a>
     </span>
 </div>
@@ -113,6 +116,7 @@
     }
 
     .defaultTag {
+        display: inline-block;
         color: var(--accent);
         text-transform: uppercase;
         font-size: small;
@@ -120,7 +124,7 @@
         padding: 0.35em 0.5em;
         border-radius: 0.5em;
         position: relative;
-        top: -1em;
+        top: -0.65em;
         transition: 0.4s;
     }
 
@@ -136,7 +140,7 @@
         /*  needed for firefox to have a valid output */
         --transparency: 100%;
         /**/
-        transition: --transparency 0.4s, all 0.4s;
+        transition: --transparency 0.4s, border-color 0.4s, box-shadow 0.4s;
         background: linear-gradient(transparent var(--transparency), #404040);
     }
 
