@@ -157,6 +157,7 @@
 <style>
     .container {
         margin-top: -0.5em;
+        padding-bottom: 1em;
         display: block;
     }
 

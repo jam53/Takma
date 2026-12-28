@@ -193,6 +193,7 @@
     .containingDiv {
         display: flex;
         flex-flow: row nowrap;
+        flex-shrink: 0;
         align-items: center;
         justify-content: space-between;
         height: 2em;

@@ -310,26 +310,6 @@
         }
     });
 
-    applyMaximizedNotMaximizedStyleClasses();
-    appWindow.onResized(() =>
-    {
-        applyMaximizedNotMaximizedStyleClasses();
-    });
-
-    async function applyMaximizedNotMaximizedStyleClasses()
-    {
-        let isMaximized = await appWindow.isMaximized();
-
-        if (isMaximized)
-        {
-            document.getElementById("main").classList.remove("wrapperNotMaximized");
-        }
-        else
-        {
-            document.getElementById("main").classList.add("wrapperNotMaximized");
-        }
-    }
-
     async function handleDeepLink(takmaLink: string)
     {
         info("Received deep link: " + takmaLink);
@@ -534,7 +514,7 @@
     !import.meta.env.DEV && versionCheck();
 </script>
 
-<main class="wrapper wrapperNotMaximized" id="main">
+<main class="wrapper" id="main">
 {#await loadSaveFile()}
     <h1>{I18n.t("loadSaveFile")}</h1>
 {:then isSaveFileLoaded}
@@ -562,20 +542,20 @@
 
 <style>
     .wrapper {
-        height: 100vh;
+        height: calc(100vh - 30px); /* 100vh minus the 30px titlebar in index.html */
+        display: flex;
+        flex-direction: column;
         border: none;
         position: relative;
     }
 
-    .wrapperNotMaximized { /* Gets applied in index.html*/
-        height: calc(100vh - 4px - 30px - 2em); /* 100vh - the borderwidth in the `.bodyNotMaximized` styleclass in `index.html` - height title bar in the `.titlebar` styleclass in `index.html` - navbar height in the `.containingDiv` styleclass in `NavBar.svelte` */
-    }
-
     .scroll-container {
-        height: 100%;
+        flex: 1;
+        min-height: 0;
         position: relative;
         z-index: 0;
-        overflow: scroll;
+        overflow-y: auto;
+        overflow-x: hidden;
         transition: opacity 220ms ease, transform 220ms ease;
     }
 
