@@ -1,5 +1,6 @@
 <script lang="ts">
     import {blur, slide} from "svelte/transition";
+    import {cubicOut} from "svelte/easing";
     import boardPreview from "../../images/BoardPreview.svg"
     import {mount, onMount} from "svelte";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
@@ -25,7 +26,62 @@
 
     let boardTitle = $state("");
 
-    let selectedImgObject = $state();
+    let selectedPreviewSrc = $state("");
+    let previousPreviewSrc = $state("");
+    let previewLoadToken = 0;
+
+    async function selectBackgroundImage(imgPath: string)
+    {
+        selectedImg = imgPath;
+        const token = ++previewLoadToken;
+        const nextSrc = await getThumbnail(imgPath, 720, true);
+        if (nextSrc === selectedPreviewSrc) return;
+
+        // Pre-decode the next preview image before swapping so the radial reveal never flashes an undecoded frame
+        await new Promise<void>(resolve => {
+            const img = new Image();
+            img.src = nextSrc;
+            if (img.complete) { resolve(); return; }
+            img.decode().then(resolve, resolve);
+        });
+
+        if (token === previewLoadToken && nextSrc !== selectedPreviewSrc)
+        {
+            previousPreviewSrc = selectedPreviewSrc;
+            selectedPreviewSrc = nextSrc;
+        }
+    }
+
+    function radialBleed(node: Element, { duration = 300 }: { duration?: number } = {})
+    {
+        const el = node as HTMLElement;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        {
+            return {
+                duration: 150,
+                css: (t: number) => `opacity: ${t};`
+            };
+        }
+
+        const feather = 26;
+        return {
+            duration,
+            easing: cubicOut,
+            tick: (t: number) => {
+                if (t >= 1)
+                {
+                    el.style.maskImage = "";
+                    el.style.webkitMaskImage = "";
+                    return;
+                }
+                const outer = t * (100 + feather);
+                const inner = outer - feather;
+                const mask = `radial-gradient(circle at 50% 50%, black ${inner}%, transparent ${outer}%)`;
+                el.style.maskImage = mask;
+                el.style.webkitMaskImage = mask;
+            }
+        };
+    }
 
     onMount(() =>
     {
@@ -98,6 +154,7 @@
         shuffle(includedImagesPaths);
 
         selectedImg = includedImagesPaths[0];
+        selectedPreviewSrc = await getThumbnail(includedImagesPaths[0], 720, true);
         return includedImagesPaths;
     }
 
@@ -142,8 +199,7 @@
         });
         if (selected !== null && typeof(selected) === "string")
         {
-            selectedImg = selected;
-            selectedImgObject.setAttribute('src', await getThumbnail(selectedImg, 720, true));
+            await selectBackgroundImage(selected);
             document.activeElement.blur(); //When the user clicks on one of the available pictures before selecting one from disk, that picture element would still appear to be "selected" AKA focused. That's why we remove the focus of the active element when picking a new image
         }
     }
@@ -177,12 +233,16 @@
                 {#await loadCustomBoardBackgrounds()}
                     <span class="loader"></span>
                 {:then customBoardBackgrounds}
-                    <div class="selectedImgHolder" >
-                        {#await getThumbnail(includedImagesInTakma[0], 720, true)}
-                        {:then defaultImage}
-                        <img bind:this={selectedImgObject} use:lazyload src={defaultImage} style="object-fit: cover"/>
+                    <div class="selectedImgHolder" use:lazyload>
+                        {#if previousPreviewSrc}
+                            <img src={previousPreviewSrc} style="object-fit: cover"/>
+                        {/if}
+                        {#if selectedPreviewSrc}
+                            {#key selectedPreviewSrc}
+                                <img src={selectedPreviewSrc} in:radialBleed={{duration: 300}} style="object-fit: cover"/>
+                            {/key}
+                        {/if}
                         <img src={boardPreview} alt="Board preview"/>
-                        {/await}
                     </div>
                     <h2 style="margin-bottom: 0">{I18n.t("background")}</h2>
                     {#if !includedImagesInTakma.includes(selectedImg) && !customBoardBackgrounds.includes(selectedImg)}
@@ -217,8 +277,7 @@
 
                                                      if (!includedImagesInTakma.includes(selectedImg))
                                                      {
-                                                         selectedImg = includedImagesInTakma[0];
-                                                         selectedImgObject.setAttribute('src', await getThumbnail(selectedImg, 720, true));
+                                                         await selectBackgroundImage(includedImagesInTakma[0]);
                                                      }
 
                                                      e.target.tagName === "svg" ? e.target.parentNode.remove() : e.target.parentNode.parentNode.remove();
@@ -244,7 +303,7 @@
                                         >
                                             <path fill-rule="evenodd" d="M16.5 4.478v.227a48.816 48.816 0 013.878.512.75.75 0 11-.256 1.478l-.209-.035-1.005 13.07a3 3 0 01-2.991 2.77H8.084a3 3 0 01-2.991-2.77L4.087 6.66l-.209.035a.75.75 0 01-.256-1.478A48.567 48.567 0 017.5 4.705v-.227c0-1.564 1.213-2.9 2.816-2.951a52.662 52.662 0 013.369 0c1.603.051 2.815 1.387 2.815 2.951zm-6.136-1.452a51.196 51.196 0 013.273 0C14.39 3.05 15 3.684 15 4.478v.113a49.488 49.488 0 00-6 0v-.113c0-.794.609-1.428 1.364-1.452zm-.355 5.945a.75.75 0 10-1.5.058l.347 9a.75.75 0 101.499-.058l-.346-9zm5.48.058a.75.75 0 10-1.498-.058l-.347 9a.75.75 0 001.5.058l.345-9z" clip-rule="evenodd" />
                                         </svg>
-                                        <img onclick={async () => {selectedImg = imgPath; selectedImgObject.setAttribute('src', await getThumbnail(imgPath, 720, true));}} src={imgUrl} style="object-fit: cover" tabindex="0" />
+                                        <img onclick={() => selectBackgroundImage(imgPath)} src={imgUrl} style="object-fit: cover" tabindex="0" />
                                         <!--Basically we want to display the border on the last clicked image. We can do this with the :focus selector. However, :focus is only available on elements that receive keyboard input (i.e. form elements). We can get past this limitation by adding `tabindex="0"` to the img-->
                                     </div>
                                 {/await}
@@ -254,7 +313,7 @@
                             {#each includedImagesInTakma as imgPath}
                                 {#await getThumbnail(imgPath, 192, true)}
                                 {:then imgUrl}
-                                <img onclick={async () => {selectedImg = imgPath; selectedImgObject.setAttribute('src', await getThumbnail(imgPath, 720, true));}} src={imgUrl} style="object-fit: cover" tabindex="0" />
+                                <img onclick={() => selectBackgroundImage(imgPath)} src={imgUrl} style="object-fit: cover" tabindex="0" />
                                 <!--Basically we want to display the border on the last clicked image. We can do this with the :focus selector. However, :focus is only available on elements that receive keyboard input (i.e. form elements). We can get past this limitation by adding `tabindex="0"` to the img-->
                                 {/await}
                             {/each}
