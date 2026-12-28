@@ -1,9 +1,10 @@
 <script lang="ts">
-    import {blur, slide} from "svelte/transition";
+    import {blur, scale, slide} from "svelte/transition";
+    import {cubicOut} from "svelte/easing";
     import {mount, onDestroy} from "svelte";
     import {invalidateLabels, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
-    import {type Card, type List, openReadOnlyWindow} from "../../scripts/Board";
+    import {type Card, type Label, type List, openReadOnlyWindow} from "../../scripts/Board";
     import {clickOutside} from "../../scripts/ClickOutside";
     import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
     import LabelsPopup from "./LabelsPopup.svelte";
@@ -45,6 +46,34 @@
     $effect(() => {
         card = SaveLoadManager.getData().getCard(selectedBoardId.value, selectedCardId.value);
     });
+
+    let cardLabelIds = $derived(
+        card
+            ? [...new Set(card.labelIds)].filter(labelId => Boolean(SaveLoadManager.getData().getLabel(selectedBoardId.value, labelId)))
+            : []
+    );
+
+    function getCardLabel(labelId: string, _invalidationToken: boolean): Label | undefined
+    {
+        const label = SaveLoadManager.getData().getLabel(selectedBoardId.value, labelId);
+        return label ? {...label} : undefined; // Shallow clone so Svelte 5 updates title/color in place when invalidateLabels toggles
+    }
+
+    /**
+     * Translate-only FLIP animation for label pills so siblings glide smoothly when labels are
+     * added/removed, without applying scaleX distortion.
+     */
+    function slideLabelPosition(_node: Element, { from, to }: { from: DOMRect; to: DOMRect }, params?: { duration?: number })
+    {
+        const dx = from.left - to.left;
+        const dy = from.top - to.top;
+        if (dx === 0 && dy === 0) return { duration: 0 };
+        return {
+            duration: params?.duration ?? 180,
+            easing: cubicOut,
+            css: (_t: number, u: number) => `transform: translate(${u * dx}px, ${u * dy}px);`
+        };
+    }
 
     // Sync checklists & attachments live if the user clicks Undo or restores into this open card
     $effect(() => {
@@ -501,19 +530,22 @@
             </div>
             <div class="bottomPart">
                 <div class="cardMainAreaHolder">
-                    <div class="labels">
-                        {#key invalidateLabels.value}
-                            {#each card.labelIds.map(labelId => SaveLoadManager.getData().getLabel(selectedBoardId.value, labelId)).filter(label => !!label) as label}
-                                <div style="background-color: {label.color}"
+                    {#if cardLabelIds.length > 0}
+                        <div class="labels" transition:slide={{duration: 180}}>
+                            {#each cardLabelIds as labelId (labelId)}
+                                {@const label = getCardLabel(labelId, invalidateLabels.value)}
+                                <div style="background-color: {label?.color}"
                                      onclick={mountLabelsPopup}
+                                     animate:slideLabelPosition={{duration: 180}}
+                                     transition:scale={{duration: 150}}
                                 >
-                                    <span style="color: {label.titleColor}">
-                                        {label.title}
+                                    <span style="color: {label?.titleColor}">
+                                        {label?.title}
                                     </span>
                                 </div>
                             {/each}
-                        {/key}
-                    </div>
+                        </div>
+                    {/if}
                     <DueDateChip bind:dueDate={card.dueDate} bind:dueDateIsAllDayEvent={card.dueDateIsAllDayEvent} bind:complete={card.complete} {focusOnCardDetailsFunction}/>
                     {#if showPlainTextEditor}
                         <textarea bind:this={markdownTextArea}>{card.description}</textarea>
@@ -848,14 +880,11 @@
     }
 
     .labels {
+        position: relative;
         padding-bottom: 0.5em;
         display: flex;
         gap: 0.5em;
         flex-wrap: wrap;
-    }
-
-    .labels:empty {
-        padding: 0;
     }
 
     .labels div {
@@ -863,7 +892,7 @@
         min-width: 2.5em;
         border-radius: 4px;
         cursor: pointer;
-        transition: 0.2s;
+        transition: filter 0.2s, background-color 0.2s;
         display: flex;
         align-items: center;
         justify-content: center;
