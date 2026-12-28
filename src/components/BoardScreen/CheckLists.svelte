@@ -5,7 +5,7 @@
     import {dndzone} from "svelte-dnd-action";
     import {I18n} from "../../scripts/I18n/I18n";
     import PopupWindow from "../PopupWindow.svelte";
-    import {mount} from "svelte";
+    import {mount, tick} from "svelte";
     import {flip} from "svelte/animate";
     import type {Checklist} from "../../scripts/Board";
     import OrderChecklistsMenu from "./OrderChecklistsMenu.svelte";
@@ -60,6 +60,8 @@
 
     let idAddTodoItemButtonToScrollTo = $state("");
     let idTodoItemToFocus = $state("");
+    let isDraggingTodos = $state(false);
+    const todoFlipDurationMs = 200;
     /**
      * This function adds a new todo, focuses on it so the title can be edited and scrolls to the bottom of the todo list (i.e./lees: scroll to the "add new todo item" button of that checklist.
      * @param checklistId - The ID of the checklist to which a new todo item should be added
@@ -72,7 +74,19 @@
         checklists[checklistIndex].todos.push({id: newTodoId, completed: false, content: ""});
 
         idAddTodoItemButtonToScrollTo = `addTodoButton-${checklists[checklistIndex].id}`; //The rerender of the UI caused by adding a new todo item, will trigger the intro animation of the todo items. And when that intro animation ends (on:introend) AKA once the todo item is visible in the UI, the value of this variable will be used to scroll to the "add new todo item" button of the checklist
-        idTodoItemToFocus = `todo-${newTodoId}`; //In the same way as above, this will be used to select the newly added todo item so it can be edited without having to click on it; once the todo item's intro animation ends (=by using the intro animation to do this action we know that the element exist in the DOM. Else we wouldn't be playing/finishing an intro animation. And we need to make sure the element exists in the DOM or else writing element.focus() in this function here would throw an error since the element of this todo isn't present in the DOM yet.
+        idTodoItemToFocus = `todo-${newTodoId}`; //Select the newly added todo item once it exists in the DOM so it can be edited right away without waiting for the slide-in transition to finish
+
+        void tick().then(() => {
+            if (idTodoItemToFocus === `todo-${newTodoId}`)
+            {
+                document.getElementById(idTodoItemToFocus)?.focus();
+                idTodoItemToFocus = "";
+            }
+            if (idAddTodoItemButtonToScrollTo === `addTodoButton-${checklistId}`)
+            {
+                document.getElementById(idAddTodoItemButtonToScrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            }
+        });
     }
 
     function amountOfTodosInChecklist(checklist: Checklist, completedOnly = false)
@@ -98,9 +112,19 @@
 </script>
 
 {#if checklists.length > 0}
-    <hr>
-    {#each checklists as checklist, i (checklist.id)}
-        <div animate:flip="{{duration: 500}}">
+    <hr transition:slide={{duration: 200}}>
+{/if}
+{#each checklists as checklist, i (checklist.id)}
+    <div animate:flip="{{duration: 500}}"
+         transition:slide={{duration: 200}}
+         onintroend={() => {
+             if (idAddTodoItemButtonToScrollTo === `addTodoButton-${checklist.id}`)
+             {
+                 document.getElementById(`addTodoButton-${checklist.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                 idAddTodoItemButtonToScrollTo = "";
+             }
+         }}
+    >
             <div class="checklistTop">
                 <div id={`checklistTopTitleHolder-${checklist.id}`}
                      class="checklistTopTitleHolder"
@@ -190,19 +214,31 @@
                 </span>
                 <progress id={`checklist-progress-${checklist.id}`} value={tweenProgressBarValue(checklist.id, amountOfTodosInChecklist(checklist, true) / amountOfTodosInChecklist(checklist))}></progress>
             </div>
-            <div class="todosHolder" use:dndzone={{items: checklist.todos, type:"todo", dropTargetStyle: {}, zoneTabIndex: -1, zoneItemTabIndex: -1, dragDisabled: readOnly}} onconsider={e => checklist.todos = e.detail.items} onfinalize={e => checklist.todos = e.detail.items}>
+            <div class="todosHolder"
+                 use:dndzone={{items: checklist.todos, type:"todo", flipDurationMs: todoFlipDurationMs, dropTargetStyle: {}, zoneTabIndex: -1, zoneItemTabIndex: -1, dragDisabled: readOnly}}
+                 onconsider={e => {
+                     isDraggingTodos = true;
+                     checklist.todos = e.detail.items;
+                 }}
+                 onfinalize={e => {
+                     checklist.todos = e.detail.items;
+                     // Keep isDraggingTodos true through the finalize DOM flush so the dnd shadow placeholder exits instantly
+                     void tick().then(() => isDraggingTodos = false);
+                 }}
+            >
                 {#each checklist.todos as todo, j (todo.id)}
                     <div class="todoContainer"
-                         in:slide|global={{duration: 0}}
+                         animate:flip={{duration: todoFlipDurationMs}}
+                         transition:slide={{duration: isDraggingTodos ? 0 : 160}}
                          onintroend={() => {
                              if (idTodoItemToFocus === `todo-${todo.id}`)
                              {
-                                 document.getElementById(`todo-${todo.id}`).focus(); //Focusing on the span makes it so it\'s being edited
+                                 document.getElementById(`todo-${todo.id}`)?.focus(); //Focusing on the textarea makes it so it's being edited
                                  idTodoItemToFocus = "";
                              }
                              if (idAddTodoItemButtonToScrollTo === `addTodoButton-${checklist.id}`)
                              {
-                                 document.getElementById(`addTodoButton-${checklist.id}`).scrollIntoView({ behavior: 'smooth', block: 'end' });
+                                 document.getElementById(`addTodoButton-${checklist.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'end' });
                                  idAddTodoItemButtonToScrollTo = "";
                              }
                          }}
@@ -257,8 +293,7 @@
                 </button>
             {/if}
         </div>
-    {/each}
-{/if}
+{/each}
 
 <style>
     hr {
