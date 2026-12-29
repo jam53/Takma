@@ -12,8 +12,8 @@ import {SaveLoadManager} from "./SaveLoad/SaveLoadManager";
  */
 export function getImageUrl(imageSrc: string): string
 {
-    // If the image is a http or https url
-    if (imageSrc.match(/^(http|https)/))
+    // If the image is a http/https URL or inline data URI
+    if (/^(https?:\/\/|data:)/i.test(imageSrc))
     {
         return imageSrc;
     }

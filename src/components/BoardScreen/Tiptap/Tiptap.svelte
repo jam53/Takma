@@ -11,6 +11,7 @@
     import {Marked, Tokenizer} from "marked";
     import Details from "@tiptap/extension-details";
     import {getImageUrl} from "../../../scripts/ImageUrl";
+    import {imageExtensions} from "../../../scripts/TakmaDataFolderIO";
 
     // Shared lazily-initialized lowlight instance so all ~192 grammars are registered at most once
     // per session (instead of synchronously on every card open), and cards without code blocks pay 0ms.
@@ -342,13 +343,67 @@
         },
     }); // Needs to be added before the Color extension
 
+    /**
+     * Resolves an image `src` attribute for DOM rendering.
+     * Only URL-decodes local paths (which `normalizeSpacesInImagePaths` encodes as `%20`);
+     * remote `http(s)://` URLs (such as signed CDN URLs) and `data:` URIs are left untouched so
+     * percent-encoded query parameters or bare `%` characters are never corrupted or throw `URIError`.
+     */
+    function resolveImageSrcForRender(rawSrc: string | null | undefined): string {
+        if (!rawSrc) {
+            return "";
+        }
+        if (/^(https?:\/\/|data:)/i.test(rawSrc)) {
+            return rawSrc;
+        }
+        try {
+            return getImageUrl(decodeURIComponent(rawSrc));
+        } catch {
+            return getImageUrl(rawSrc);
+        }
+    }
+
+    /**
+     * Returns true when clipboard HTML represents a standalone image copy (such as Discord or browser
+     * "Copy Image", which puts an `<img>` tag in `text/html` alongside the PNG blob in `files`),
+     * and false when it contains real text or structured content (such as Excel tables, Word text,
+     * or mixed text+image web selections that also attach a preview bitmap to `clipboardData.files`).
+     */
+    function isImageOnlyHtml(html: string): boolean {
+        if (!html.trim()) {
+            return true;
+        }
+
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const { body } = doc;
+        if (!body || !body.querySelector("img")) {
+            return false;
+        }
+
+        body.querySelectorAll("style, script, noscript").forEach((el) => el.remove());
+        if ((body.textContent ?? "").trim().length > 0) {
+            return false;
+        }
+
+        const nonImageStructuredSelector = "table, pre, code, ul, ol, blockquote, hr, iframe, video, audio, svg, canvas";
+        return !body.querySelector(nonImageStructuredSelector);
+    }
+
+    function isImageFile(file: File): boolean {
+        if (file.type?.toLowerCase().startsWith("image/")) {
+            return true;
+        }
+        const ext = file.name?.getFileExtension().toLowerCase();
+        return Boolean(ext && imageExtensions.includes(ext));
+    }
+
     const ImageExtension = Image.configure({
         inline: true,
         allowBase64: true,
     }).extend({
         renderHTML({HTMLAttributes})
         {
-            return ['img', {src: getImageUrl(decodeURIComponent(HTMLAttributes.src))}]
+            return ['img', {...HTMLAttributes, src: resolveImageSrcForRender(HTMLAttributes.src)}]
         }
     });
 
@@ -378,7 +433,6 @@
     import {Color} from "@tiptap/extension-color";
     import {FileHandler} from "../../../scripts/Tiptap/FileHandler";
     import {
-        imageExtensions,
         saveAbsoluteFilePathToSaveDirectory,
         saveFileToSaveDirectory
     } from "../../../scripts/TakmaDataFolderIO";
@@ -564,20 +618,34 @@
                 ImageExtension,
                 FileHandler.configure({
                     onPaste: (currentEditor, files, htmlContent) => {
-                        files.forEach(async file => {
-                            // If there is htmlContent, stop manual insertion and let other extensions handle insertion via inputRule
-                            if (htmlContent)
-                            {
-                                return false
-                            }
+                        const imageFiles = files.filter(isImageFile);
+                        if (imageFiles.length === 0) {
+                            return false;
+                        }
 
-                            currentEditor.chain().insertContentAt(currentEditor.state.selection.anchor, {
-                                type: 'image',
-                                attrs: {
-                                    src: sanitizeMarkdownImageFilePath(await saveFileToSaveDirectory(file, selectedBoardId.value))
-                                },
-                            }).focus().run()
-                        })
+                        // Defer to ProseMirror when the clipboard contains rich HTML with real text or tables
+                        // (e.g. Excel/Word pastes that also attach a preview bitmap). For pure image pastes
+                        // and image-only HTML (e.g. Discord or browser "Copy Image", which puts an expiring
+                        // CDN `<img>` alongside the PNG blob), save the local blob(s) instead and consume the paste.
+                        if (htmlContent && !isImageOnlyHtml(htmlContent)) {
+                            return false;
+                        }
+
+                        const boardId = selectedBoardId.value;
+                        (async () => {
+                            for (const file of imageFiles) {
+                                const savedPath = sanitizeMarkdownImageFilePath(await saveFileToSaveDirectory(file, boardId));
+                                if (currentEditor.isDestroyed) {
+                                    return;
+                                }
+                                currentEditor.chain().focus().insertContent({
+                                    type: 'image',
+                                    attrs: { src: savedPath },
+                                }).run();
+                            }
+                        })();
+
+                        return true;
                     },
                 }),
                 DetailsExtension,

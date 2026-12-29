@@ -21,9 +21,9 @@ export type FileHandlePluginOptions = {
      * @param editor the editor instance
      * @param files the File array including File objects
      * @param pasteContent the pasted content as HTML string - this is only available if there is also html copied to the clipboard for example by copying from a website
-     * @returns Returns nothing.
+     * @returns Return `true` to consume the paste event (preventing ProseMirror's default HTML paste), `false` to defer to ProseMirror, or `void` to fall back to `!pasteContent`.
      */
-    onPaste?: (editor: Editor, files: File[], pasteContent?: string) => void;
+    onPaste?: (editor: Editor, files: File[], pasteContent?: string) => boolean | void;
     /**
      * The onDrop callback that is called when a file is dropped.
      * @param editor the editor instance

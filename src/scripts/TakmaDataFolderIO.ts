@@ -130,7 +130,12 @@ export async function saveFileToSaveDirectory(file: File, boardID: string): Prom
 {
     const fileData = new Uint8Array(await file.arrayBuffer());
 
-    const filename = crypto.randomUUID() + file.name;
+    const rawName = file.name?.trim();
+    // Some clipboard image blobs arrive with an empty filename; derive an extension from the MIME type
+    // so saved images still have a recognizable extension on disk.
+    const mimeSubtype = file.type?.startsWith("image/") ? file.type.split("/")[1]?.split("+")[0] : "";
+    const fallbackName = mimeSubtype ? `image.${mimeSubtype}` : "file";
+    const filename = crypto.randomUUID() + (rawName || fallbackName);
 
     return await saveArrayBufferToSaveDirectory(fileData, filename, boardID);
 }
