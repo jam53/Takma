@@ -1,538 +1,33 @@
-<script lang="ts">
-    import {onDestroy, onMount, tick} from 'svelte';
-    import {Editor, markInputRule} from '@tiptap/core';
+<script module lang="ts">
+    import {markInputRule} from '@tiptap/core';
     import StarterKit from '@tiptap/starter-kit';
-    import {BubbleMenu} from "@tiptap/extension-bubble-menu";
     import Bold from '@tiptap/extension-bold';
     import {CodeBlockLowlight} from "@tiptap/extension-code-block-lowlight";
     import {all, createLowlight} from "lowlight";
     import {TaskItem} from "@tiptap/extension-task-item";
-    import {TaskList} from "@tiptap/extension-task-list";
-    import {TableCell} from "@tiptap/extension-table-cell";
-    import {Table} from "@tiptap/extension-table";
-    import {TableRow} from "@tiptap/extension-table-row";
-    import {TableHeader} from "@tiptap/extension-table-header";
-    import {FloatingMenu} from "@tiptap/extension-floating-menu";
-    import {Link} from "@tiptap/extension-link";
-    import {selectedBoardId} from "../../../scripts/Stores.svelte.js";
-    import {I18n} from "../../../scripts/I18n/I18n";
-    import {open as openDialog} from "@tauri-apps/plugin-dialog";
-    import {TakmaLinkExtensionSvelte} from "../../../scripts/Tiptap/TakmaLinkExtension.svelte";
     import {Underline} from "@tiptap/extension-underline";
     import {TextStyle} from "@tiptap/extension-text-style";
-    import {Color} from "@tiptap/extension-color";
     import {Image} from "@tiptap/extension-image";
-    import {FileHandler} from "../../../scripts/Tiptap/FileHandler";
-    import {
-        imageExtensions,
-        saveAbsoluteFilePathToSaveDirectory,
-        saveFileToSaveDirectory
-    } from "../../../scripts/TakmaDataFolderIO";
-    import {Placeholder} from "@tiptap/extension-placeholder";
-    import {openUrl} from "@tauri-apps/plugin-opener";
-    import TextEditorActionButtons from "./TextEditorActionButtons.svelte";
-    import {Markdown} from "@tiptap/markdown";
     import {Marked, Tokenizer} from "marked";
-    import Details, {DetailsContent, DetailsSummary} from "@tiptap/extension-details";
+    import Details from "@tiptap/extension-details";
     import {getImageUrl} from "../../../scripts/ImageUrl";
-    import {SaveLoadManager} from "../../../scripts/SaveLoad/SaveLoadManager";
 
-    interface Props {
-        cardDescription: string;
-        switchToPlainTextEditor: () => void;
-        editable?: boolean;
-        sanitizeMarkdownImageFilePath: (filePath: string) => string;
-    }
-
-    let {
-        cardDescription = $bindable(),
-        switchToPlainTextEditor,
-        editable = true,
-        sanitizeMarkdownImageFilePath,
-    }: Props = $props();
-
-    let editorElement: HTMLDivElement;
-    let bubbleMenuElement: HTMLDivElement;
-    let floatingMenuElement: HTMLDivElement;
-    let editor: Editor | null = $state(null);
-
-    let isTableActive = $state(false);
-    let isLinkActive = $state(false);
-    let isSelectionEmpty = $state(false);
-    let isHeading = $state(false);
-    let isDestroyed = false;
-
-    onMount(() => {
-        if (!bubbleMenuElement || !floatingMenuElement)
-        {
-            console.error("Menu elements not found on mount!");
-            return;
+    // Shared lazily-initialized lowlight instance so all ~192 grammars are registered at most once
+    // per session (instead of synchronously on every card open), and cards without code blocks pay 0ms.
+    let cachedLowlight: ReturnType<typeof createLowlight> | null = null;
+    function getSharedLowlight(): ReturnType<typeof createLowlight> {
+        if (!cachedLowlight) {
+            cachedLowlight = createLowlight(all);
         }
-
-        editor = new Editor({
-            element: editorElement,
-            content: normalizeContentForTiptapEditor(cardDescription),
-            contentType: 'markdown',
-            editable: editable,
-            editorProps: {
-                attributes: {
-                    spellcheck: "false"
-                },
-                handleClickOn(view, pos, node, nodePos, event, direct) {
-                    const targetElement = event.target as HTMLElement;
-
-                    // Handle LMB clicks on regular http/https links using Tauri's `openUrl()` to ensure it opens in the user's default browser rather than in a new Tauri window
-                    if(event.button === 0 && targetElement.closest("a")?.hasAttribute('href'))
-                    {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        openUrl(targetElement.closest("a")!.getAttribute('href')!);
-                        return true; // Signals that the "click" was handled
-                    }
-
-                    return false; // Let Tiptap handle other clicks
-                },
-            },
-            extensions: [
-                StarterKit.configure({
-                    codeBlock: false,
-                    bold: false,
-                    link: false,
-                    underline: false,
-                }),
-                BubbleMenu.configure({
-                    element: bubbleMenuElement,
-                    options: {
-                        placement: "top-start"
-                    },
-                }),
-                // Floating menu, for actions on empty lines
-                FloatingMenu.extend({
-                    addOptions() {
-                        return {
-                            ...this.parent?.(),
-                            placement: 'top-start',
-                            shouldShow: ({ editor, view, state }) => {
-                                const { selection } = state;
-                                const anchor = selection.$anchor;
-
-                                const currentNode = anchor.parent;
-
-                                if (currentNode.type.name !== 'paragraph' && currentNode.type.name !== 'heading') {
-                                    return false;
-                                }
-
-                                const nodeText = currentNode.textContent;
-
-                                // Only show if the line contains only '/' (with optional whitespace)
-                                return nodeText.trim() === '/';
-                            },
-                        };
-                    },
-                }).configure({
-                    element: floatingMenuElement,
-                }),
-                Markdown.configure({
-                    // Use a dedicated Marked instance per editor (instead of mutating the global `marked` singleton)
-                    // with intraword fallbacks for `*` and `~~` when CommonMark rejects valid combinations like
-                    // `a**bcd__efgh__**i` or `sdfq***__sffqsfd__***qsfdqsfd` next to punctuation delimiters.
-                    marked: createMarkedInstance(),
-                    markedOptions: {
-                        gfm: true,
-                        breaks: true,
-                    }
-                }),
-                CodeBlockLowlight.configure({
-                    exitOnTripleEnter: false,
-                    lowlight: createLowlight(all),
-                }).extend({
-                    addKeyboardShortcuts() {
-                        return {
-                            Tab: () => {
-                                // Insert spaces when hitting the tab key while in a code block, rather than selecting/jumping to the next element in the DOM
-                                if (editor?.isActive("codeBlock"))
-                                {
-                                    const { state, dispatch } = this.editor.view;
-                                    const { from, to } = state.selection;
-
-                                    dispatch(state.tr.insertText('    ', from, to));
-                                    return true;
-                                }
-                                return false;
-                            },
-                        }
-                    },
-                }),
-                TaskList,
-                TaskItem.configure({
-                    nested: true
-                }),
-                Table,
-                TableRow,
-                TableHeader,
-                TableCell,
-                TakmaLinkExtensionSvelte,
-                Link.configure({
-                    openOnClick: true, // Opens link when clicking in editor
-                    autolink: true, // If enabled, adds links as you type
-                    shouldAutoLink: (url) => {
-                        // List of extensions which shouldn't be auto linked.
-                        // We do not want these extensions to be auto linked, despite them being valid TLDs, as they
-                        // correspond to well known file types. This prevents confusion when typing a filename and
-                        // having it suddenly turn into a hyperlink.
-                        const ignoredTLDs = [".md", ".zip", ".sh", ".py", ".rs", ".app", ".mov", ".pub"]
-
-                        // Only block the auto link if the text was typed as a plain filename (without a http/https prefix)
-                        // and ends with one of our ignored file extensions.
-                        return !ignoredTLDs.some(ext => !url.toLowerCase().startsWith("http") && url.toLowerCase().endsWith(ext));
-                    },
-                    linkOnPaste: true, // Adds a link to the current selection if the pasted content only contains an url
-                }).extend({
-                    addKeyboardShortcuts() {
-                        return {
-                            'Mod-k': () => {
-                                setLink();
-                                return true;
-                            },
-                        }
-                    },
-                    renderHTML({HTMLAttributes}) {
-                        return ['a', {...HTMLAttributes, title: HTMLAttributes.href}]
-                    },
-                }),
-                Bold.extend({
-                    addInputRules() {
-                        return [
-                            markInputRule({
-                                // Regex for matching `** **`. Explicitly not matching `__ __` for bold, which is the default behaviour. However, since we defined `__ __` as the syntax for underlining we ensure that we don't match `__ __` for bold
-                                find: /(?:^|\s)(\*\*(?!\s+\*\*)((?:[^*]+))\*\*(?!\s+\*\*))$/,
-                                type: this.type,
-                            }),
-                        ];
-                    },
-                }),
-                Underline.extend({
-                    // Higher priority than Bold/Italic (100) so combined marks serialize as `__***text***__`
-                    // rather than `***__text__***`, keeping `*` delimiters adjacent to letters when nested.
-                    priority: 110,
-                    markdownTokenName: 'underline',
-                    // Parse `__text__` (and legacy `++text++`) directly inside Marked's inline lexer instead of
-                    // pre-processing raw markdown with a regex, so code blocks and inline code like `__init__`
-                    // are never mangled and nested markdown inside underlined spans parses cleanly.
-                    markdownTokenizer: {
-                        name: 'underline',
-                        level: 'inline',
-                        start(src: string) {
-                            const underscoreIdx = src.indexOf('__');
-                            const plusIdx = src.indexOf('++');
-                            if (underscoreIdx === -1) return plusIdx;
-                            if (plusIdx === -1) return underscoreIdx;
-                            return Math.min(underscoreIdx, plusIdx);
-                        },
-                        tokenize(src: string, _tokens: any, lexer: any) {
-                            return parseUnderlineToken(src, lexer);
-                        },
-                    },
-                    // Add input rule for `__ __`
-                    addInputRules() {
-                        return [
-                            markInputRule({
-                                // Regex to match `__ __`
-                                find: /(?:^|\s)(__(?!\s+__)((?:[^_]+))__(?!\s+__))$/,
-                                type: this.type,
-                            }),
-                        ];
-                    },
-                    parseMarkdown(token: any, helpers: any) {
-                        return helpers.applyMark(this.name || 'underline', helpers.parseInline(token.tokens || []));
-                    },
-                    // Ensure underline is serialized as `__text__` in Markdown instead of the default `++text++`
-                    renderMarkdown: (mark: any, helpers: any) => {
-                        return `__${helpers.renderChildren(mark)}__`;
-                    },
-                }),
-                TextStyle.extend({
-                    // Higher priority than Underline (110) and Bold/Italic (100) so color spans wrap inner
-                    // markdown marks cleanly as `<span style="color: ...">...</span>`.
-                    priority: 120,
-                    markdownTokenName: 'textStyleColor',
-                    // Tokenize `<span style="color: ...">...</span>` natively in Marked's inline lexer and
-                    // recursively lex its inner content as Markdown. Without this, `@tiptap/markdown` merges
-                    // `<span ...>` through `</span>` as a raw HTML token and parses it via DOMParser, which
-                    // turns inner `**bold**` / `***__text__***` into literal text and causes exponential
-                    // backslash-escaping (`\\\\\\\*`) on subsequent saves.
-                    markdownTokenizer: {
-                        name: 'textStyleColor',
-                        level: 'inline',
-                        start(src: string) {
-                            return src.search(/<span\b[^>]*\bstyle\s*=\s*["'][^"']*color\s*:/i);
-                        },
-                        tokenize(src: string, _tokens: any, lexer: any) {
-                            const matched = matchBalancedColorSpan(src);
-                            if (!matched) return undefined;
-                            return {
-                                type: 'textStyleColor',
-                                raw: matched.raw,
-                                color: matched.color,
-                                text: matched.inner,
-                                tokens: lexer.inlineTokens(matched.inner),
-                            };
-                        },
-                    },
-                    parseMarkdown(token: any, helpers: any) {
-                        return helpers.applyMark('textStyle', helpers.parseInline(token.tokens || []), { color: token.color });
-                    },
-                    renderMarkdown: (node: any, helpers: any) => {
-                        const color = node.attrs?.color;
-                        if (color) {
-                            return `<span style="color: ${color}">${helpers.renderChildren(node)}</span>`;
-                        }
-                        return helpers.renderChildren(node);
-                    },
-                }), // Needs to be added before the Color extension
-                Color,
-                Image.configure({
-                    inline: true,
-                    allowBase64: true,
-                }).extend({
-                    renderHTML({HTMLAttributes})
-                    {
-                        return ['img', {src: getImageUrl(decodeURIComponent(HTMLAttributes.src))}]
-                    }
-                }),
-                FileHandler.configure({
-                    onPaste: (currentEditor, files, htmlContent) => {
-                        files.forEach(async file => {
-                            // If there is htmlContent, stop manual insertion and let other extensions handle insertion via inputRule
-                            if (htmlContent)
-                            {
-                                return false
-                            }
-
-                            currentEditor.chain().insertContentAt(currentEditor.state.selection.anchor, {
-                                type: 'image',
-                                attrs: {
-                                    src: sanitizeMarkdownImageFilePath(await saveFileToSaveDirectory(file, selectedBoardId.value))
-                                },
-                            }).focus().run()
-                        })
-                    },
-                }),
-                Details.configure({
-                    persist: true,
-                    HTMLAttributes: {
-                        class: 'details',
-                    },
-                }),
-                DetailsContent,
-                DetailsSummary,
-                Placeholder.configure({
-                    placeholder: ({ editor }) => {
-                        return editor.getMarkdown() === "" ? I18n.t("addDetailedDescriptionMarkdown") :  I18n.t("typeSlashForCommands");
-                    },
-                }),
-            ],
-            onTransaction: () => {
-                // Defer state updates to after Svelte finishes its current reactive batch.
-                // When clicking a TakmaLink, the selectedCardId $state change triggers a synchronous
-                // re-render, during which the editor loses focus. The blur fires a ProseMirror
-                // transaction, and Svelte 5 forbids $state mutations mid-render (`state_unsafe_mutation`).
-                // tick() waits until the current render pass completes before updating.
-                tick().then(() => {
-                    if (isDestroyed) {
-                        return;
-                    }
-                    isTableActive = editor?.isActive('table') ?? false;
-                    isLinkActive = editor?.isActive('link') ?? false;
-                    isSelectionEmpty = editor?.state.selection.empty ?? false;
-                    isHeading = editor?.isActive('heading') ?? false;
-                });
-            },
-            onUpdate: ({editor}) => {
-                let markdown = editor.getMarkdown();
-                markdown = denormalizeSpacesInImagePaths(markdown);
-                cardDescription = tiptapDetailsSummaryToMarkdownSyntax(markdown);
-            },
-            onCreate: ({editor}) => {
-                // Force placeholder to show on initial load if editor is empty
-                // This ensures the placeholder is visible without requiring user interaction
-                if (editor.getMarkdown() === "") {
-                    // Trigger a view update to show the placeholder
-                    // This forces the placeholder extension to re-evaluate and display
-                    const { state, view } = editor;
-                    const transaction = state.tr;
-                    view.dispatch(transaction);
-                }
-            },
-        });
-    });
-
-    /**
-     * This function solves the problem where custom "takma://" links aren't recognized as links when the editor is initially loaded. Causing them to be displayed as a plain text string, rather than being displayed as the TakmaLink.svelte component. We solve this by parsing any Takma links and wrapping them with angle brackets, which will allow Tiptap's Markdown processor to recognize the Takma links as actual links.
-      */
-    function parseTakmaLinks(markdownContent: string): string
-    {
-        // Regex to find takma:// links that are not already wrapped in our span
-        // - (?<!data-takma-link=") keeps already-processed spans intact
-        // - (takma:\/\/[\w-]+(?:\/[\w-]+)?) captures the full link
-        const takmaRegex = /(?<!data-takma-link=")(takma:\/\/[\w-]+(?:\/[\w-]+)?)/g;
-
-        // Wrap plain takma links with an inline HTML span that our custom node
-        // parses via parseHTML(). This avoids the Markdown -> link mark path
-        // which would otherwise render as a regular link in TipTap v3.
-        return markdownContent.replace(takmaRegex, (_match, link) => {
-            return `<span data-takma-link="${link}">${link}</span>`;
-        });
+        return cachedLowlight;
     }
 
-    onDestroy(() => {
-        isDestroyed = true;
-        if (editor)
-        {
-            editor.destroy();
-            editor = null;
-        }
-    });
-
-    const runCommand = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
-        if (editor)
-        {
-            command(editor.chain().focus()).run();
-        }
-    }
-
-    /**
-     * Removes the '/' character from the current line if it exists, then runs the provided command.
-     * This is used when the floating menu is triggered by typing '/'.
-     */
-    const runCommandAndRemoveSlash = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
-        if (!editor) return;
-        
-        const { state } = editor;
-        const { selection } = state;
-        const anchor = selection.$anchor;
-        const currentNode = anchor.parent;
-        
-        if (currentNode.textContent.trim() === '/') {
-            // Select the entire node content and delete it
-            const nodeStart = anchor.start(anchor.depth);
-            const nodeEnd = anchor.end(anchor.depth);
-            
-            // Delete the entire content of the node (which is just '/')
-            editor.chain()
-                .focus()
-                .setTextSelection({ from: nodeStart, to: nodeEnd })
-                .deleteSelection()
-                .run();
-        }
-        
-        command(editor.chain().focus()).run();
-    }
-
-    const setLink = () => {
-        // Get the current URL if we are editing an existing link
-        const previousUrl = editor?.getAttributes('link').href || "";
-
-        const url = window.prompt(I18n.t("urlOfLink"), previousUrl);
-
-        // If the user cancelled the prompt
-        if (url === null)
-        {
-            return;
-        }
-
-        // If the user cleared the input i.e. wants to remove the link
-        if (url === "")
-        {
-            editor?.chain().focus().extendMarkRange('link').unsetLink().run();
-            return;
-        }
-
-        editor?.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
-    }
-
-    /**
-     * Adjusts the heading level of the Tiptap node at the current cursor position.
-     *
-     * - If the node at the cursor is already a heading:
-     *   - Calculates a new heading level by subtracting the `value` from the current level.
-     *   - A positive `value` *decreases* the heading level number (e.g., H3 becomes H2 if value is 1), therefore *increasing* the size of the heading.
-     *   - A negative `value` *increases* the heading level number (e.g., H2 becomes H3 if value is -1), therefore *decreasing* the size of the heading.
-     *   - The resulting level is clamped between 1 and 6 (inclusive).
-     * - If the node at the cursor is not a heading (e.g., a paragraph):
-     *   - Converts the node to a level 1 heading, ignoring the `value` parameter.
-     *
-     * @param value The amount to adjust the heading level by. Positive decreases level number (increasing the size of the heading), negative increases level number (decreasing the size of the heading).
-     */
-    function adjustHeading(value: number)
-    {
-        runCommand(chain =>
-            chain.command(({ state, commands }) => {
-                const { $from: from } = state.selection
-                const node = from.node()
-
-                if (node.type.name === "heading")
-                {
-                    const currentLevel = node.attrs.level;
-                    const newLevel = Math.max(Math.min(currentLevel - value, 6), 1);
-                    return commands.setNode("heading", {level: newLevel});
-                }
-                // If it's not a heading yet, make the line a heading
-                else
-                {
-                    return commands.setNode("heading", { level: 1 });
-                }
-            })
-        )
-    }
-
-    /**
-     * Handles inserting an image into the Tiptap editor by prompting the user for a URL that points to an image
-     */
-    function handleInsertImageUrl()
-    {
-        const imgUrl = window.prompt(I18n.t("urlOfImage"));
-
-        if (imgUrl)
-        {
-            runCommandAndRemoveSlash(chain => chain.setImage({src: imgUrl}));
-        }
-    }
-
-    /**
-     * Handles inserting an image into the Tiptap editor by showing a file picker to select an image file from disk
-     */
-    async function handleInsertImageFile()
-    {
-        const selected = await openDialog({
-            multiple: false,
-            filters: [{
-                name: I18n.t("image"),
-                extensions: imageExtensions
-            }]
-        });
-
-        if (selected !== null && typeof(selected) === "string")
-        {
-            let imgUrl = sanitizeMarkdownImageFilePath(await saveAbsoluteFilePathToSaveDirectory(selected, selectedBoardId.value))
-            runCommandAndRemoveSlash(chain => chain.setImage({src: imgUrl}));
-        }
-    }
-
-    /**
-     * Runs all custom parsing logic required before loading content into the Tiptap editor.
-     *
-     * @param markdownContent The raw Markdown string.
-     * @returns The fully processed Markdown string ready for the Tiptap editor.
-     */
-    function normalizeContentForTiptapEditor(markdownContent: string): string {
-        markdownContent = parseTakmaLinks(markdownContent);
-        markdownContent = ensureBlockWrapperForImages(markdownContent);
-        markdownContent = markdownDetailsSummaryToTiptapSyntax(markdownContent);
-        markdownContent = normalizeSpacesInImagePaths(markdownContent);
-
-        return markdownContent;
-    }
+    const lazyLowlight = {
+        highlight: (...args: Parameters<ReturnType<typeof createLowlight>['highlight']>) => getSharedLowlight().highlight(...args),
+        highlightAuto: (...args: Parameters<ReturnType<typeof createLowlight>['highlightAuto']>) => getSharedLowlight().highlightAuto(...args),
+        listLanguages: () => getSharedLowlight().listLanguages(),
+        registered: (aliasOrName: string) => getSharedLowlight().registered(aliasOrName),
+    };
 
     /**
      * Returns true if the character at `index` is preceded by an odd number of backslashes.
@@ -717,6 +212,597 @@
             },
         });
         return instance;
+    }
+
+    // Stateless extensions configured once at module scope instead of calling `.extend()`/`.configure()`
+    // on every card open.
+    const StarterKitExtension = StarterKit.configure({
+        codeBlock: false,
+        bold: false,
+        link: false,
+        underline: false,
+    });
+
+    const CodeBlockLowlightExtension = CodeBlockLowlight.configure({
+        exitOnTripleEnter: false,
+        lowlight: lazyLowlight,
+    }).extend({
+        addKeyboardShortcuts() {
+            return {
+                Tab: () => {
+                    // Insert spaces when hitting the tab key while in a code block, rather than selecting/jumping to the next element in the DOM
+                    if (this.editor.isActive("codeBlock"))
+                    {
+                        const { state, dispatch } = this.editor.view;
+                        const { from, to } = state.selection;
+
+                        dispatch(state.tr.insertText('    ', from, to));
+                        return true;
+                    }
+                    return false;
+                },
+            }
+        },
+    });
+
+    const TaskItemExtension = TaskItem.configure({
+        nested: true
+    });
+
+    const BoldExtension = Bold.extend({
+        addInputRules() {
+            return [
+                markInputRule({
+                    // Regex for matching `** **`. Explicitly not matching `__ __` for bold, which is the default behaviour. However, since we defined `__ __` as the syntax for underlining we ensure that we don't match `__ __` for bold
+                    find: /(?:^|\s)(\*\*(?!\s+\*\*)((?:[^*]+))\*\*(?!\s+\*\*))$/,
+                    type: this.type,
+                }),
+            ];
+        },
+    });
+
+    const UnderlineExtension = Underline.extend({
+        // Higher priority than Bold/Italic (100) so combined marks serialize as `__***text***__`
+        // rather than `***__text__***`, keeping `*` delimiters adjacent to letters when nested.
+        priority: 110,
+        markdownTokenName: 'underline',
+        // Parse `__text__` (and legacy `++text++`) directly inside Marked's inline lexer instead of
+        // pre-processing raw markdown with a regex, so code blocks and inline code like `__init__`
+        // are never mangled and nested markdown inside underlined spans parses cleanly.
+        markdownTokenizer: {
+            name: 'underline',
+            level: 'inline',
+            start(src: string) {
+                const underscoreIdx = src.indexOf('__');
+                const plusIdx = src.indexOf('++');
+                if (underscoreIdx === -1) return plusIdx;
+                if (plusIdx === -1) return underscoreIdx;
+                return Math.min(underscoreIdx, plusIdx);
+            },
+            tokenize(src: string, _tokens: any, lexer: any) {
+                return parseUnderlineToken(src, lexer);
+            },
+        },
+        // Add input rule for `__ __`
+        addInputRules() {
+            return [
+                markInputRule({
+                    // Regex to match `__ __`
+                    find: /(?:^|\s)(__(?!\s+__)((?:[^_]+))__(?!\s+__))$/,
+                    type: this.type,
+                }),
+            ];
+        },
+        parseMarkdown(token: any, helpers: any) {
+            return helpers.applyMark(this.name || 'underline', helpers.parseInline(token.tokens || []));
+        },
+        // Ensure underline is serialized as `__text__` in Markdown instead of the default `++text++`
+        renderMarkdown: (mark: any, helpers: any) => {
+            return `__${helpers.renderChildren(mark)}__`;
+        },
+    });
+
+    const TextStyleExtension = TextStyle.extend({
+        // Higher priority than Underline (110) and Bold/Italic (100) so color spans wrap inner
+        // markdown marks cleanly as `<span style="color: ...">...</span>`.
+        priority: 120,
+        markdownTokenName: 'textStyleColor',
+        // Tokenize `<span style="color: ...">...</span>` natively in Marked's inline lexer and
+        // recursively lex its inner content as Markdown. Without this, `@tiptap/markdown` merges
+        // `<span ...>` through `</span>` as a raw HTML token and parses it via DOMParser, which
+        // turns inner `**bold**` / `***__text__***` into literal text and causes exponential
+        // backslash-escaping (`\\\\\\\*`) on subsequent saves.
+        markdownTokenizer: {
+            name: 'textStyleColor',
+            level: 'inline',
+            start(src: string) {
+                return src.search(/<span\b[^>]*\bstyle\s*=\s*["'][^"']*color\s*:/i);
+            },
+            tokenize(src: string, _tokens: any, lexer: any) {
+                const matched = matchBalancedColorSpan(src);
+                if (!matched) return undefined;
+                return {
+                    type: 'textStyleColor',
+                    raw: matched.raw,
+                    color: matched.color,
+                    text: matched.inner,
+                    tokens: lexer.inlineTokens(matched.inner),
+                };
+            },
+        },
+        parseMarkdown(token: any, helpers: any) {
+            return helpers.applyMark('textStyle', helpers.parseInline(token.tokens || []), { color: token.color });
+        },
+        renderMarkdown: (node: any, helpers: any) => {
+            const color = node.attrs?.color;
+            if (color) {
+                return `<span style="color: ${color}">${helpers.renderChildren(node)}</span>`;
+            }
+            return helpers.renderChildren(node);
+        },
+    }); // Needs to be added before the Color extension
+
+    const ImageExtension = Image.configure({
+        inline: true,
+        allowBase64: true,
+    }).extend({
+        renderHTML({HTMLAttributes})
+        {
+            return ['img', {src: getImageUrl(decodeURIComponent(HTMLAttributes.src))}]
+        }
+    });
+
+    const DetailsExtension = Details.configure({
+        persist: true,
+        HTMLAttributes: {
+            class: 'details',
+        },
+    });
+</script>
+
+<script lang="ts">
+    import {onDestroy, onMount, tick} from 'svelte';
+    import {Editor} from '@tiptap/core';
+    import {BubbleMenu} from "@tiptap/extension-bubble-menu";
+    import {TaskList} from "@tiptap/extension-task-list";
+    import {TableCell} from "@tiptap/extension-table-cell";
+    import {Table} from "@tiptap/extension-table";
+    import {TableRow} from "@tiptap/extension-table-row";
+    import {TableHeader} from "@tiptap/extension-table-header";
+    import {FloatingMenu} from "@tiptap/extension-floating-menu";
+    import {Link} from "@tiptap/extension-link";
+    import {selectedBoardId} from "../../../scripts/Stores.svelte.js";
+    import {I18n} from "../../../scripts/I18n/I18n";
+    import {open as openDialog} from "@tauri-apps/plugin-dialog";
+    import {TakmaLinkExtensionSvelte} from "../../../scripts/Tiptap/TakmaLinkExtension.svelte";
+    import {Color} from "@tiptap/extension-color";
+    import {FileHandler} from "../../../scripts/Tiptap/FileHandler";
+    import {
+        imageExtensions,
+        saveAbsoluteFilePathToSaveDirectory,
+        saveFileToSaveDirectory
+    } from "../../../scripts/TakmaDataFolderIO";
+    import {Placeholder} from "@tiptap/extension-placeholder";
+    import {openUrl} from "@tauri-apps/plugin-opener";
+    import TextEditorActionButtons from "./TextEditorActionButtons.svelte";
+    import {Markdown} from "@tiptap/markdown";
+    import {DetailsContent, DetailsSummary} from "@tiptap/extension-details";
+    import {SaveLoadManager} from "../../../scripts/SaveLoad/SaveLoadManager";
+
+    interface Props {
+        cardDescription: string;
+        switchToPlainTextEditor: () => void;
+        editable?: boolean;
+        sanitizeMarkdownImageFilePath: (filePath: string) => string;
+    }
+
+    let {
+        cardDescription = $bindable(),
+        switchToPlainTextEditor,
+        editable = true,
+        sanitizeMarkdownImageFilePath,
+    }: Props = $props();
+
+    let editorElement: HTMLDivElement;
+    let bubbleMenuElement: HTMLDivElement;
+    let floatingMenuElement: HTMLDivElement;
+    let editor: Editor | null = $state(null);
+
+    let isTableActive = $state(false);
+    let isLinkActive = $state(false);
+    let isSelectionEmpty = $state(false);
+    let isHeading = $state(false);
+    let isDestroyed = false;
+    let transactionSyncScheduled = false;
+
+    let colorUpdateRafId: number | null = null;
+    let pendingColor: string | null = null;
+
+    // Throttle native `<input type="color">` drag events to at most one ProseMirror transaction per
+    // animation frame. Calling `.setColor()` without `.focus()` keeps the color dialog from fighting
+    // focus while dragging (BubbleMenu stays open because the color input is inside `bubbleMenuElement`).
+    function handleColorInput(e: Event): void {
+        pendingColor = (e.target as HTMLInputElement).value;
+        if (colorUpdateRafId !== null) {
+            return;
+        }
+        colorUpdateRafId = requestAnimationFrame(() => {
+            colorUpdateRafId = null;
+            if (isDestroyed || pendingColor === null) {
+                return;
+            }
+            const colorToApply = pendingColor;
+            pendingColor = null;
+            editor?.chain().setColor(colorToApply).run();
+        });
+    }
+
+    function handleColorChange(e: Event): void {
+        if (colorUpdateRafId !== null) {
+            cancelAnimationFrame(colorUpdateRafId);
+            colorUpdateRafId = null;
+        }
+        pendingColor = null;
+        editor?.chain().setColor((e.target as HTMLInputElement).value).run();
+    }
+
+    onMount(() => {
+        if (!bubbleMenuElement || !floatingMenuElement)
+        {
+            console.error("Menu elements not found on mount!");
+            return;
+        }
+
+        editor = new Editor({
+            element: editorElement,
+            content: normalizeContentForTiptapEditor(cardDescription),
+            contentType: 'markdown',
+            editable: editable,
+            editorProps: {
+                attributes: {
+                    spellcheck: "false"
+                },
+                handleClickOn(view, pos, node, nodePos, event, direct) {
+                    const targetElement = event.target as HTMLElement;
+
+                    // Handle LMB clicks on regular http/https links using Tauri's `openUrl()` to ensure it opens in the user's default browser rather than in a new Tauri window
+                    if(event.button === 0 && targetElement.closest("a")?.hasAttribute('href'))
+                    {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openUrl(targetElement.closest("a")!.getAttribute('href')!);
+                        return true; // Signals that the "click" was handled
+                    }
+
+                    return false; // Let Tiptap handle other clicks
+                },
+            },
+            extensions: [
+                StarterKitExtension,
+                BubbleMenu.configure({
+                    element: bubbleMenuElement,
+                    options: {
+                        placement: "top-start"
+                    },
+                }),
+                // Floating menu, for actions on empty lines
+                FloatingMenu.extend({
+                    addOptions() {
+                        return {
+                            ...this.parent?.(),
+                            placement: 'top-start',
+                            shouldShow: ({ editor, view, state }) => {
+                                const { selection } = state;
+                                const anchor = selection.$anchor;
+
+                                const currentNode = anchor.parent;
+
+                                if (currentNode.type.name !== 'paragraph' && currentNode.type.name !== 'heading') {
+                                    return false;
+                                }
+
+                                const nodeText = currentNode.textContent;
+
+                                // Only show if the line contains only '/' (with optional whitespace)
+                                return nodeText.trim() === '/';
+                            },
+                        };
+                    },
+                }).configure({
+                    element: floatingMenuElement,
+                }),
+                Markdown.configure({
+                    // Use a dedicated Marked instance per editor (instead of mutating the global `marked` singleton)
+                    // with intraword fallbacks for `*` and `~~` when CommonMark rejects valid combinations like
+                    // `a**bcd__efgh__**i` or `sdfq***__sffqsfd__***qsfdqsfd` next to punctuation delimiters.
+                    marked: createMarkedInstance(),
+                    markedOptions: {
+                        gfm: true,
+                        breaks: true,
+                    }
+                }),
+                CodeBlockLowlightExtension,
+                TaskList,
+                TaskItemExtension,
+                Table,
+                TableRow,
+                TableHeader,
+                TableCell,
+                TakmaLinkExtensionSvelte,
+                Link.configure({
+                    openOnClick: true, // Opens link when clicking in editor
+                    autolink: true, // If enabled, adds links as you type
+                    shouldAutoLink: (url) => {
+                        // List of extensions which shouldn't be auto linked.
+                        // We do not want these extensions to be auto linked, despite them being valid TLDs, as they
+                        // correspond to well known file types. This prevents confusion when typing a filename and
+                        // having it suddenly turn into a hyperlink.
+                        const ignoredTLDs = [".md", ".zip", ".sh", ".py", ".rs", ".app", ".mov", ".pub"]
+
+                        // Only block the auto link if the text was typed as a plain filename (without a http/https prefix)
+                        // and ends with one of our ignored file extensions.
+                        return !ignoredTLDs.some(ext => !url.toLowerCase().startsWith("http") && url.toLowerCase().endsWith(ext));
+                    },
+                    linkOnPaste: true, // Adds a link to the current selection if the pasted content only contains an url
+                }).extend({
+                    addKeyboardShortcuts() {
+                        return {
+                            'Mod-k': () => {
+                                setLink();
+                                return true;
+                            },
+                        }
+                    },
+                    renderHTML({HTMLAttributes}) {
+                        return ['a', {...HTMLAttributes, title: HTMLAttributes.href}]
+                    },
+                }),
+                BoldExtension,
+                UnderlineExtension,
+                TextStyleExtension,
+                Color,
+                ImageExtension,
+                FileHandler.configure({
+                    onPaste: (currentEditor, files, htmlContent) => {
+                        files.forEach(async file => {
+                            // If there is htmlContent, stop manual insertion and let other extensions handle insertion via inputRule
+                            if (htmlContent)
+                            {
+                                return false
+                            }
+
+                            currentEditor.chain().insertContentAt(currentEditor.state.selection.anchor, {
+                                type: 'image',
+                                attrs: {
+                                    src: sanitizeMarkdownImageFilePath(await saveFileToSaveDirectory(file, selectedBoardId.value))
+                                },
+                            }).focus().run()
+                        })
+                    },
+                }),
+                DetailsExtension,
+                DetailsContent,
+                DetailsSummary,
+                Placeholder.configure({
+                    placeholder: ({ editor }) => {
+                        // Use O(1) ProseMirror `editor.isEmpty` instead of `editor.getMarkdown() === ""`;
+                        // Placeholder runs on every transaction, so serializing Markdown here caused heavy typing lag.
+                        return editor.isEmpty ? I18n.t("addDetailedDescriptionMarkdown") : I18n.t("typeSlashForCommands");
+                    },
+                }),
+            ],
+            onTransaction: () => {
+                // Defer state updates to after Svelte finishes its current reactive batch, coalescing
+                // multiple transactions within the same tick into a single pass.
+                // When clicking a TakmaLink, the selectedCardId $state change triggers a synchronous
+                // re-render, during which the editor loses focus. The blur fires a ProseMirror
+                // transaction, and Svelte 5 forbids $state mutations mid-render (`state_unsafe_mutation`).
+                // tick() waits until the current render pass completes before updating.
+                if (transactionSyncScheduled) {
+                    return;
+                }
+                transactionSyncScheduled = true;
+                tick().then(() => {
+                    transactionSyncScheduled = false;
+                    if (isDestroyed) {
+                        return;
+                    }
+                    isTableActive = editor?.isActive('table') ?? false;
+                    isLinkActive = editor?.isActive('link') ?? false;
+                    isSelectionEmpty = editor?.state.selection.empty ?? false;
+                    isHeading = editor?.isActive('heading') ?? false;
+                });
+            },
+            onUpdate: ({editor}) => {
+                let markdown = editor.getMarkdown();
+                markdown = denormalizeSpacesInImagePaths(markdown);
+                cardDescription = tiptapDetailsSummaryToMarkdownSyntax(markdown);
+            },
+            onCreate: ({editor}) => {
+                // Force placeholder to show on initial load if editor is empty
+                // This ensures the placeholder is visible without requiring user interaction
+                if (editor.isEmpty) {
+                    // Trigger a view update to show the placeholder
+                    // This forces the placeholder extension to re-evaluate and display
+                    const { state, view } = editor;
+                    const transaction = state.tr;
+                    view.dispatch(transaction);
+                }
+            },
+        });
+    });
+
+    /**
+     * This function solves the problem where custom "takma://" links aren't recognized as links when the editor is initially loaded. Causing them to be displayed as a plain text string, rather than being displayed as the TakmaLink.svelte component. We solve this by parsing any Takma links and wrapping them with angle brackets, which will allow Tiptap's Markdown processor to recognize the Takma links as actual links.
+      */
+    function parseTakmaLinks(markdownContent: string): string
+    {
+        // Regex to find takma:// links that are not already wrapped in our span
+        // - (?<!data-takma-link=") keeps already-processed spans intact
+        // - (takma:\/\/[\w-]+(?:\/[\w-]+)?) captures the full link
+        const takmaRegex = /(?<!data-takma-link=")(takma:\/\/[\w-]+(?:\/[\w-]+)?)/g;
+
+        // Wrap plain takma links with an inline HTML span that our custom node
+        // parses via parseHTML(). This avoids the Markdown -> link mark path
+        // which would otherwise render as a regular link in TipTap v3.
+        return markdownContent.replace(takmaRegex, (_match, link) => {
+            return `<span data-takma-link="${link}">${link}</span>`;
+        });
+    }
+
+    onDestroy(() => {
+        isDestroyed = true;
+        if (colorUpdateRafId !== null)
+        {
+            cancelAnimationFrame(colorUpdateRafId);
+            colorUpdateRafId = null;
+        }
+        pendingColor = null;
+        if (editor)
+        {
+            editor.destroy();
+            editor = null;
+        }
+    });
+
+    const runCommand = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
+        if (editor)
+        {
+            command(editor.chain().focus()).run();
+        }
+    }
+
+    /**
+     * Removes the '/' character from the current line if it exists, then runs the provided command.
+     * This is used when the floating menu is triggered by typing '/'.
+     */
+    const runCommandAndRemoveSlash = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
+        if (!editor) return;
+        
+        const { state } = editor;
+        const { selection } = state;
+        const anchor = selection.$anchor;
+        const currentNode = anchor.parent;
+        
+        if (currentNode.textContent.trim() === '/') {
+            // Select the entire node content and delete it
+            const nodeStart = anchor.start(anchor.depth);
+            const nodeEnd = anchor.end(anchor.depth);
+            
+            // Delete the entire content of the node (which is just '/')
+            editor.chain()
+                .focus()
+                .setTextSelection({ from: nodeStart, to: nodeEnd })
+                .deleteSelection()
+                .run();
+        }
+        
+        command(editor.chain().focus()).run();
+    }
+
+    const setLink = () => {
+        // Get the current URL if we are editing an existing link
+        const previousUrl = editor?.getAttributes('link').href || "";
+
+        const url = window.prompt(I18n.t("urlOfLink"), previousUrl);
+
+        // If the user cancelled the prompt
+        if (url === null)
+        {
+            return;
+        }
+
+        // If the user cleared the input i.e. wants to remove the link
+        if (url === "")
+        {
+            editor?.chain().focus().extendMarkRange('link').unsetLink().run();
+            return;
+        }
+
+        editor?.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    }
+
+    /**
+     * Adjusts the heading level of the Tiptap node at the current cursor position.
+     *
+     * - If the node at the cursor is already a heading:
+     *   - Calculates a new heading level by subtracting the `value` from the current level.
+     *   - A positive `value` *decreases* the heading level number (e.g., H3 becomes H2 if value is 1), therefore *increasing* the size of the heading.
+     *   - A negative `value` *increases* the heading level number (e.g., H2 becomes H3 if value is -1), therefore *decreasing* the size of the heading.
+     *   - The resulting level is clamped between 1 and 6 (inclusive).
+     * - If the node at the cursor is not a heading (e.g., a paragraph):
+     *   - Converts the node to a level 1 heading, ignoring the `value` parameter.
+     *
+     * @param value The amount to adjust the heading level by. Positive decreases level number (increasing the size of the heading), negative increases level number (decreasing the size of the heading).
+     */
+    function adjustHeading(value: number)
+    {
+        runCommand(chain =>
+            chain.command(({ state, commands }) => {
+                const { $from: from } = state.selection
+                const node = from.node()
+
+                if (node.type.name === "heading")
+                {
+                    const currentLevel = node.attrs.level;
+                    const newLevel = Math.max(Math.min(currentLevel - value, 6), 1);
+                    return commands.setNode("heading", {level: newLevel});
+                }
+                // If it's not a heading yet, make the line a heading
+                else
+                {
+                    return commands.setNode("heading", { level: 1 });
+                }
+            })
+        )
+    }
+
+    /**
+     * Handles inserting an image into the Tiptap editor by prompting the user for a URL that points to an image
+     */
+    function handleInsertImageUrl()
+    {
+        const imgUrl = window.prompt(I18n.t("urlOfImage"));
+
+        if (imgUrl)
+        {
+            runCommandAndRemoveSlash(chain => chain.setImage({src: imgUrl}));
+        }
+    }
+
+    /**
+     * Handles inserting an image into the Tiptap editor by showing a file picker to select an image file from disk
+     */
+    async function handleInsertImageFile()
+    {
+        const selected = await openDialog({
+            multiple: false,
+            filters: [{
+                name: I18n.t("image"),
+                extensions: imageExtensions
+            }]
+        });
+
+        if (selected !== null && typeof(selected) === "string")
+        {
+            let imgUrl = sanitizeMarkdownImageFilePath(await saveAbsoluteFilePathToSaveDirectory(selected, selectedBoardId.value))
+            runCommandAndRemoveSlash(chain => chain.setImage({src: imgUrl}));
+        }
+    }
+
+    /**
+     * Runs all custom parsing logic required before loading content into the Tiptap editor.
+     *
+     * @param markdownContent The raw Markdown string.
+     * @returns The fully processed Markdown string ready for the Tiptap editor.
+     */
+    function normalizeContentForTiptapEditor(markdownContent: string): string {
+        markdownContent = parseTakmaLinks(markdownContent);
+        markdownContent = ensureBlockWrapperForImages(markdownContent);
+        markdownContent = markdownDetailsSummaryToTiptapSyntax(markdownContent);
+        markdownContent = normalizeSpacesInImagePaths(markdownContent);
+
+        return markdownContent;
     }
 
     /**
@@ -1169,7 +1255,8 @@ ${contentText}
                     type="color"
                     class="menu-color-picker menu-button"
                     title={I18n.t("setTextColor")}
-                    oninput={(e) => editor?.chain().focus().setColor((e.target as HTMLInputElement).value).run()}
+                    oninput={handleColorInput}
+                    onchange={handleColorChange}
             />
         {/if}
         {#if isTableActive}
