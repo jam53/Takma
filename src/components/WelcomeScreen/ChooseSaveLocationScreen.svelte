@@ -2,7 +2,7 @@
     import {open as openDialog} from "@tauri-apps/plugin-dialog"
     import {appLocalDataDir, join, normalize, resolveResource} from "@tauri-apps/api/path";
     import {I18n} from "../../scripts/I18n/I18n";
-    import {info} from "@tauri-apps/plugin-log";
+    import {error, info} from "@tauri-apps/plugin-log";
     import {openPath} from "@tauri-apps/plugin-opener";
     import {invoke} from "@tauri-apps/api/core";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
@@ -24,8 +24,9 @@
                 info(`Moving save directory from "${from}" to "${to}"`)
                 await invoke('move_directory', {from, to});
             }
-            catch
+            catch (err)
             {
+                error(`Failed to move save directory from "${from}" to "${to}": ${err}`);
                 const popup = mount(PopupWindow, {props: {title: I18n.t("folderExistsTitle"), description: I18n.t("folderExistsDescription", saveDirectoryPath), buttonType: "ok"}, target: document.body, intro: true});
                 await popup.getAnswer();
                 return;
