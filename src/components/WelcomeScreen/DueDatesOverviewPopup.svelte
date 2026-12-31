@@ -278,11 +278,13 @@
                 }
 
                 const cardTitleSpan = document.createElement("span");
-                cardTitleSpan.textContent = info.event.extendedProps.cardTitle + " | ";
+                cardTitleSpan.className = "ec-event-card-title";
+                cardTitleSpan.textContent = info.event.extendedProps.cardTitle;
                 titleElement.appendChild(cardTitleSpan);
 
-                const secondarySpan = document.createElement("b");
-                secondarySpan.textContent = info.event.extendedProps.boardOrListTitle;
+                const secondarySpan = document.createElement("span");
+                secondarySpan.className = "ec-event-secondary";
+                secondarySpan.textContent = " | " + info.event.extendedProps.boardOrListTitle;
                 titleElement.appendChild(secondarySpan);
 
                 return { domNodes: [titleElement] };
@@ -338,13 +340,6 @@
             })
         };
     }
-
-    const escapeHtml = (text: string) => text
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
 </script>
 
 {#if showPopup}
@@ -390,7 +385,7 @@
                                  onclick={() => openCard(dueDateItem.boardId, dueDateItem.cardId)}
                             >
                                 <h4>
-                                    {@html escapeHtml(dueDateItem.cardTitle) + " | <b>" + escapeHtml(dueDateItem.boardOrListTitle) + "</b>"}
+                                    <span class="dueDateCardTitle">{dueDateItem.cardTitle}</span><span class="dueDateSecondary">{" | "}{dueDateItem.boardOrListTitle}</span>
                                 </h4>
                                 <hr>
                                 <span>
@@ -508,7 +503,15 @@
         font-weight: unset;
     }
 
-    .dueDateItem span {
+    .dueDateCardTitle {
+        font-weight: 500;
+    }
+
+    .dueDateSecondary {
+        font-weight: 300;
+    }
+
+    .dueDateItem > span {
         font-weight: 200;
         word-break: break-all;
     }
@@ -576,5 +579,13 @@
 
     .ec-wrapper :global(.ec-event-title) {
         padding-left: 0.25em;
+    }
+
+    .ec-wrapper :global(.ec-event-card-title) {
+        font-weight: 500;
+    }
+
+    .ec-wrapper :global(.ec-event-secondary) {
+        font-weight: 300;
     }
 </style>
