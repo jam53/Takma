@@ -1,5 +1,5 @@
 <script lang="ts">
-    import {untrack} from "svelte";
+    import {onDestroy, untrack} from "svelte";
     import {searchBarValue, selectedBoardId} from "../../scripts/Stores.svelte.js";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {toast} from "svelte-sonner";
@@ -19,6 +19,9 @@
         searchBarIcon.classList.remove("active");
 
         searchBarValue.value = "";
+        // Sync the DOM value before blurring so the browser doesn't treat the pending Svelte update
+        // as a modified input value on blur.
+        searchBar.value = "";
         searchBar.blur();
 
         // Clear App.svelte's `lastFocusedElement`, so it won't refocus the search bar after alt-tabbing back into Takma
@@ -45,7 +48,27 @@
         });
     });
 
+    function shouldHandleEscape(): boolean
+    {
+        // On a board, only intercept Escape while focus is inside the search bar so typing and
+        // hitting Escape clears search without leaving the board, while pressing Escape after
+        // clicking back onto the board (or opening/closing a card) returns straight to the home screen.
+        if (selectedBoardId.value !== "")
+        {
+            return document.activeElement === searchBar;
+        }
+
+        // On the welcome screen, Escape closes both the search bar and search box in one step.
+        return Boolean(
+            containingDiv?.classList.contains("active") ||
+            searchBarValue.value !== "" ||
+            showSearchBox ||
+            document.activeElement === searchBar
+        );
+    }
+
     window.addEventListener("keydown", handleKeyDown);
+    onDestroy(() => window.removeEventListener("keydown", handleKeyDown));
 
     function handleKeyDown(e: KeyboardEvent)
     {
@@ -57,9 +80,12 @@
         {
             toast(I18n.t("shortcutNotAvailableDuringOnboarding"));
         }
-        else if (e.key.toLowerCase() === "escape" && SaveLoadManager.getData().onboardingCompleted)
+        else if (e.key.toLowerCase() === "escape" && SaveLoadManager.getData().onboardingCompleted && shouldHandleEscape())
         {
             collapseSearchBar();
+            // Stop immediate propagation on `window` so pressing Escape while typing in the search
+            // bar on a board doesn't also trigger BoardScreen's window Escape handler.
+            e.stopImmediatePropagation();
             e.stopPropagation();
         }
     }
@@ -72,9 +98,7 @@
     <input class="searchBar"
            bind:this={searchBar}
            bind:value={searchBarValue.value}
-           onchange={showSearchBar}
            onfocus={showSearchBar}
-           onkeydown={handleKeyDown}
            use:clickOutside
            onclick_outside={() => searchBarValue.value === "" && collapseSearchBar()}
     />
