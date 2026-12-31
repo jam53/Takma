@@ -441,6 +441,10 @@
         background: none;
         outline: 0;
         flex-grow: 0;
+        flex-shrink: 0;
+        /* Match the textarea's 0.25em top padding so the checkbox centers on the first line
+           of multi-line todos instead of floating in the middle of the paragraph. */
+        margin: 0.25rem 3px 0 4px;
         border-radius: 0.25em;
         transition: background 300ms;
         cursor: pointer;
@@ -488,12 +492,14 @@
 
     .todoContainer {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 0.5em;
         align-content: space-around;
     }
 
     .todoContainer textarea {
+        flex: 1;
+        min-width: 0;
         width: 100%;
         transition: 0.2s;
         border: none;
@@ -509,6 +515,7 @@
     .todoContainer svg {
         min-width: 1.25em;
         max-width: 1.25em;
+        margin-top: 0.25em;
         color: var(--unselected-button);
         transition: 0.3s;
     }
