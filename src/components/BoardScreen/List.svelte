@@ -45,11 +45,11 @@
 
     $effect(() =>
     {
-        //Svelte dnd automatically adds `tabindex=0` to the card divs which contain the Card component. Since we don't want the containing div to be tabbable, we set the tabindex to -1
-        const cardElements = document.querySelectorAll('.card');
-        let cards: HTMLElement[] = Array.from(cardElements);
-
-        cards.forEach(card => {
+        // svelte-dnd-action automatically adds `tabindex=0` to the `.card` wrapper divs; scope the
+        // query to this list's own container instead of scanning the entire document per list.
+        if (!cardsHolderElement) return;
+        void displayedCards.length;
+        cardsHolderElement.querySelectorAll<HTMLElement>('.card').forEach(card => {
             card.tabIndex = -1;
         });
     });
@@ -63,9 +63,9 @@
      */
     function scrollToCreateNewListDiv()
     {
-        let createNewListDiv: HTMLElement = document.getElementById("createNewListDiv")!;
+        let createNewListDiv: HTMLElement | null = document.getElementById("createNewListDiv");
 
-        if (createNewListDiv.classList.contains("newListCreating"))
+        if (createNewListDiv?.classList.contains("newListCreating"))
         {
             createNewListDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
@@ -114,14 +114,27 @@
     // Re-check whether the list overflows whenever either the scroll container or card stack changes size
     // (e.g. after initial layout, cover images loading, window resize, or adding/removing cards), so the
     // right-side scrollbar margin is applied immediately instead of waiting for the first scroll event.
+    // Deferring the class toggle to rAF avoids `ResizeObserver loop completed with undelivered notifications.`
+    // errors caused by mutating `margin-right` synchronously inside a ResizeObserver callback.
     $effect(() =>
     {
         if (!outerWrapperElement || !cardsHolderElement) return;
-        const observer = new ResizeObserver(() => applyOverFlowedStyleClasses());
+        let rafId: number | undefined;
+        const scheduleOverflowCheck = () => {
+            if (rafId !== undefined) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(() => {
+                rafId = undefined;
+                applyOverFlowedStyleClasses();
+            });
+        };
+        const observer = new ResizeObserver(scheduleOverflowCheck);
         observer.observe(outerWrapperElement);
         observer.observe(cardsHolderElement);
         applyOverFlowedStyleClasses();
-        return () => observer.disconnect();
+        return () => {
+            if (rafId !== undefined) cancelAnimationFrame(rafId);
+            observer.disconnect();
+        };
     });
 
     function shouldCardBeHidden(card: CardInterface)

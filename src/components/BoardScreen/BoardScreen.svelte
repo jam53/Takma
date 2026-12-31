@@ -27,20 +27,17 @@
     import {info} from "@tauri-apps/plugin-log";
     import {evictBoardBackground} from "../../scripts/BoardBackgroundPreloader";
 
-    let createNewCardElements;
-    let createNewListElement;
     onMount(() =>
     {
         info("Opening board: " + selectedBoardId.value);
-        createNewCardElements = Array.from(document.querySelectorAll('.newCard'));
-        createNewListElement = document.getElementById('createNewListDiv');
-
         window.addEventListener("keydown", listenToKeyDown);
     });
 
     function listenToKeyDown(e: KeyboardEvent)
     {
-        if ((e.key === "Escape" || (e.key.toLowerCase() === "w" && e.ctrlKey)) && createNewCardElements.every(newCardElement => !newCardElement.classList.contains("newCardCreating")) && !createNewListElement.classList.contains("newListCreating") && SaveLoadManager.getData().onboardingCompleted && !dueDatesOverviewPopupIsVisible.value)
+        const createNewCardElements = Array.from(document.querySelectorAll('.newCard'));
+        const createNewListElement = document.getElementById('createNewListDiv');
+        if ((e.key === "Escape" || (e.key.toLowerCase() === "w" && e.ctrlKey)) && createNewCardElements.every(newCardElement => !newCardElement.classList.contains("newCardCreating")) && !createNewListElement?.classList.contains("newListCreating") && SaveLoadManager.getData().onboardingCompleted && !dueDatesOverviewPopupIsVisible.value)
         {// key(s) to close pressed && create new card div styleclass isn't applied i.e. we aren't "creating"/entering a new card title && create new list div styleclass isn't applied i.e. we aren't "creating"/entering a new list title. This means we can close the board window, otherwise we would close the board window, while we might have intended to close the create new card/create new list element.
             selectedBoardId.value = "";
             cardFilters.labelIds = [];
@@ -121,12 +118,47 @@
     }
 
     let lists: ListInterface[] = $state([]); // The actual data is loaded via the $effect below.
+    // Mount lists one per animation frame on board open instead of mounting every list and card
+    // synchronously in a single frame. Later lists are already hidden behind `in:slide` stagger
+    // delays anyway, and once all lists are mounted this flips to `Number.MAX_SAFE_INTEGER` so
+    // newly created lists render immediately.
+    let renderedListCount = $state(Number.MAX_SAFE_INTEGER);
+    let visibleLists = $derived(renderedListCount >= lists.length ? lists : lists.slice(0, renderedListCount));
+
     // This $effect ensures that the 'lists' variable is automatically updated whenever the 'selectedBoardId' changes.
     // This is crucial for scenarios where the board screen is already open, but the user navigates to a different board (e.g., by clicking a Takma link).
     // In such cases, the $effect will re-run, fetching the correct lists for the newly selected board and triggering a re-render of the component.
     $effect(() => {
-        listsSortOrder.value = (a, b) => 0; // Clear sort order of lists when opening a new board
-        lists = SaveLoadManager.getData().getBoard(selectedBoardId.value).lists;
+        listsSortOrder.value = null; // Clear pending sort order when opening a new board without triggering a redundant sort/save
+        const boardLists = SaveLoadManager.getData().getBoard(selectedBoardId.value).lists;
+        lists = boardLists;
+
+        const totalCards = boardLists.reduce((sum, list) => sum + list.cards.length, 0);
+        // Only mount lists progressively on larger boards; small boards already mount in a single
+        // ~12ms frame and don't benefit from extra per-frame `dndzone` updates.
+        if (boardLists.length <= 1 || totalCards <= 25)
+        {
+            renderedListCount = Number.MAX_SAFE_INTEGER;
+            return;
+        }
+
+        renderedListCount = 1;
+        let rafId: number | undefined;
+        const mountNextList = () => {
+            if (renderedListCount < lists.length - 1)
+            {
+                renderedListCount++;
+                rafId = requestAnimationFrame(mountNextList);
+            }
+            else
+            {
+                renderedListCount = Number.MAX_SAFE_INTEGER;
+            }
+        };
+        rafId = requestAnimationFrame(mountNextList);
+        return () => {
+            if (rafId !== undefined) cancelAnimationFrame(rafId);
+        };
     });
 
     // Refresh lists/cards live when an item is restored into this board (e.g. Undo toast or Recycle bin)
@@ -145,9 +177,12 @@
         return () => window.removeEventListener("takma-workspace-changed", handleWorkspaceChanged);
     });
 
-    // Gets called when the value of `listsSortOrder` changes.
+    // Only sort and persist when the user actually selects a sort option in `OrderListsMenu`
+    // (`null` skips the expensive `$state.snapshot(lists)` deep-clone + disk save on every board open).
     $effect(() => {
-        lists = untrack(() => lists).sort(listsSortOrder.value);
+        const sortFn = listsSortOrder.value;
+        if (!sortFn) return;
+        lists = untrack(() => lists).sort(sortFn);
         SaveLoadManager.getData().setLists(selectedBoardId.value, untrack(() => $state.snapshot(lists)));
     })
 
@@ -241,6 +276,18 @@
 
     function filterCards(cardsToFilter: Card[]): Card[]
     {
+        // Fast path when no card filters are active: return the original array reference so
+        // unchanged lists don't allocate new arrays or trigger redundant `dndzone` updates.
+        if (
+            cardFilters.dueDate === Number.MAX_SAFE_INTEGER &&
+            !cardFilters.complete &&
+            !cardFilters.incomplete &&
+            cardFilters.labelIds.length === 0
+        )
+        {
+            return cardsToFilter;
+        }
+
         cardsToFilter = cardsToFilter
             .filter(card => card.dueDate === null && cardFilters.dueDate === Number.MAX_SAFE_INTEGER || card.dueDate !== null && card.dueDate - Date.now() < cardFilters.dueDate)
             .filter(card => !cardFilters.complete && !cardFilters.incomplete || cardFilters.complete && card.complete || cardFilters.incomplete && !card.complete);
@@ -259,14 +306,16 @@
      */
     async function removeDanglingAttachments()
     {
-        const filesOnDisk = await readDir(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), selectedBoardId.value), {recursive: false}) //All of the files in the directory associated with this board
-        const boardFiles = await SaveLoadManager.getData().getAllFilesRelatedToBoard(selectedBoardId.value);
+        const boardId = selectedBoardId.value;
+        if (!boardId) return;
+        const filesOnDisk = await readDir(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), boardId), {recursive: false}) //All of the files in the directory associated with this board
+        const boardFiles = await SaveLoadManager.getData().getAllFilesRelatedToBoard(boardId);
 
         for (const fileOnDisk of filesOnDisk.map(file => file.name))
         {
             if (fileOnDisk && !boardFiles.includes(fileOnDisk))
             {
-                await remove(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), selectedBoardId.value, fileOnDisk));
+                await remove(await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), boardId, fileOnDisk));
             }
         }
     }
@@ -288,8 +337,8 @@
 
 <div class="container" title={I18n.t("changeBackgroundImage")} oncontextmenu={handleContainerRightClick}>
     <!-- `flipDurationMs: 300` matches `animate:flip` below; `morphDisabled: true` avoids resizing/shifting the dragged list to match its shadow placeholder. -->
-    <div title="" class="listsHolder" use:dndzone={{items: lists, type:"list", flipDurationMs: 300, morphDisabled: true, dropTargetStyle: {}, dragDisabled: dragDisabled}} onconsider={handleDndConsiderLists} onfinalize={handleDndFinalizeLists}>
-        {#each lists as list, listIndex (list.id)}
+    <div title="" class="listsHolder" use:dndzone={{items: visibleLists, type:"list", flipDurationMs: 300, morphDisabled: true, dropTargetStyle: {}, dragDisabled: dragDisabled || renderedListCount < lists.length}} onconsider={handleDndConsiderLists} onfinalize={handleDndFinalizeLists}>
+        {#each visibleLists as list, listIndex (list.id)}
             <div animate:flip={{duration: 300}} style="height: 1em">
             <!-- Setting any non-zero height (e.g. `height: 1em`) prevents a quirky visual bug where lists "jump" downwards when dragged. This happens due to incorrect y-position calculations in svelte-dnd-action when the height is dynamic. Any height value other than 0 will fix the issue. -->
                 {#key cardFilters}
@@ -306,9 +355,11 @@
                 {/key}
             </div>
         {/each}
-        <div onmouseenter={() => setDragDisabled(true)}>
-            <CreateNewList bind:lists/>
-        </div>
+        {#if renderedListCount >= lists.length}
+            <div onmouseenter={() => setDragDisabled(true)}>
+                <CreateNewList bind:lists/>
+            </div>
+        {/if}
     </div>
 </div>
 <CardDetails

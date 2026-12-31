@@ -6,10 +6,35 @@
     // making the list jump and the dragged card jitter.
     const coverImageDimensionsCache = new Map<string, { width: number; height: number }>();
     const existingAttachmentsCountCache = new Map<string, number>();
+
+    // Single shared Shift-key listener across all `<Card>` instances instead of registering two
+    // `window` listeners per card (which attaches/fires hundreds of listeners on large boards).
+    const shiftKeyState = $state({ pressed: false });
+    if (typeof window !== "undefined")
+    {
+        window.addEventListener("keydown", e => { if (e.key === "Shift") shiftKeyState.pressed = true; });
+        window.addEventListener("keyup", e => { if (e.key === "Shift") shiftKeyState.pressed = false; });
+        window.addEventListener("blur", () => { shiftKeyState.pressed = false; });
+    }
+
+    // Reuse `Intl.DateTimeFormat` instances instead of constructing two fresh formatters per card
+    // via `Date.prototype.toLocaleString(...)` when mounting a board.
+    const dateFormatterCache = new Map<string, Intl.DateTimeFormat>();
+    function formatDueDate(timestampMs: number, locale: string, options: Intl.DateTimeFormatOptions): string
+    {
+        const key = `${locale}|${JSON.stringify(options)}`;
+        let formatter = dateFormatterCache.get(key);
+        if (!formatter)
+        {
+            formatter = new Intl.DateTimeFormat(locale, options);
+            dateFormatterCache.set(key, formatter);
+        }
+        return formatter.format(timestampMs);
+    }
 </script>
 
 <script lang="ts">
-    import type {Card, Label, List, TodoItem} from "../../scripts/Board";
+    import type {Card, Label, List} from "../../scripts/Board";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {
         invalidateLabels,
@@ -65,14 +90,19 @@
         selectedCardId.value = card.id;
     }
 
-    function amountOfTodosInCard(cardd: Card, completedOnly = false)
-    {
-        let todos: TodoItem[] = [];
-
-        cardd.checklists?.forEach(checklist => todos = [...todos, ...checklist.todos]);
-
-        return completedOnly ? (todos.filter(todo => todo.completed)).length : todos.length;
-    }
+    let todoCounts = $derived.by(() => {
+        let total = 0;
+        let completed = 0;
+        for (const checklist of card.checklists ?? [])
+        {
+            for (const todo of checklist.todos)
+            {
+                total++;
+                if (todo.completed) completed++;
+            }
+        }
+        return { total, completed };
+    });
 
     /**
      * Given a list of attachments, returns the amount of attachments that actually exist on the disk
@@ -113,7 +143,9 @@
         const cacheKey = attachmentsKey;
         if (attachments.length === 0)
         {
-            resolvedAttachments = { key: "", count: 0 };
+            // Avoid writing a new object on mount for cards with 0 attachments, which would
+            // trigger an unnecessary second reactive pass across every card on the board.
+            if (resolvedAttachments !== null) resolvedAttachments = null;
             return;
         }
         let cancelled = false;
@@ -125,17 +157,6 @@
     });
 
     let hovering = $state(false); //Is this component being hovered over
-    let shiftKeyPressed = $state(false);
-    $effect(() => {
-        const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Shift") shiftKeyPressed = true; };
-        const onKeyUp = (e: KeyboardEvent) => { if (e.key === "Shift") shiftKeyPressed = false; };
-        window.addEventListener("keydown", onKeyDown);
-        window.addEventListener("keyup", onKeyUp);
-        return () => {
-            window.removeEventListener("keydown", onKeyDown);
-            window.removeEventListener("keyup", onKeyUp);
-        };
-    });
 
     let justCompleted = $state(false);
     let previousComplete: boolean | undefined = undefined;
@@ -227,7 +248,7 @@
 
 <div class="cardContainer" tabindex="0"
      onclick={async () => {
-         if (!readOnly && hovering && shiftKeyPressed)
+         if (!readOnly && hovering && shiftKeyState.pressed)
          {
              const deleteCardFunction = () => {
                 SaveLoadManager.getData().deleteCard(selectedBoardId.value, card.id);
@@ -269,7 +290,7 @@
              intro: true
          });
      }}
-     class:deleteCard={!readOnly && hovering && shiftKeyPressed}
+     class:deleteCard={!readOnly && hovering && shiftKeyState.pressed}
      class:justCompleted={justCompleted}
      onkeydown={e => e.key === "Enter" && displayCardDetails()}
      onmouseenter={() => hovering = true}
@@ -278,6 +299,8 @@
     {#if card.coverImage !== ""}
         <img class="coverImage"
              src={coverImgSrc}
+             loading="lazy"
+             decoding="async"
              style:aspect-ratio={coverImageDims ? `${coverImageDims.width} / ${coverImageDims.height}` : undefined}
              onload={e => {
                  const img = e.currentTarget as HTMLImageElement;
@@ -324,17 +347,17 @@
                 -->{card.title}
             </span>
         </div>
-        {#if card.dueDate !== null || card.description !== "" || existingAttachmentsCount > 0 || amountOfTodosInCard(card) > 0}
+        {#if card.dueDate !== null || card.description !== "" || existingAttachmentsCount > 0 || todoCounts.total > 0}
             <div class="icons" class:complete={card.complete}>
                 {#if card.dueDate !== null}
                     <div class="dueDate"
                          class:dueDateOrange={parseInt(card.dueDate) - Date.now() < 86400000 && Date.now() <= parseInt(card.dueDate) && !card.complete}
                          class:dueDateRed={Date.now() > parseInt(card.dueDate) && !card.complete}
-                         title={new Date(parseInt(card.dueDate)).toLocaleString(SaveLoadManager.getData().displayLanguage, card.dueDateIsAllDayEvent ? {dateStyle: "full"} : {dateStyle: "full", timeStyle: "short", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12"})}
+                         title={formatDueDate(parseInt(card.dueDate), SaveLoadManager.getData().displayLanguage, card.dueDateIsAllDayEvent ? {dateStyle: "full"} : {dateStyle: "full", timeStyle: "short", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12"})}
                     >
                         <svg style="height: 1em; margin-right: 0.1em" stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="64 64 896 896" xmlns="http://www.w3.org/2000/svg"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372z"></path><path d="M686.7 638.6L544.1 535.5V288c0-4.4-3.6-8-8-8H488c-4.4 0-8 3.6-8 8v275.4c0 2.6 1.2 5 3.3 6.5l165.4 120.6c3.6 2.6 8.6 1.8 11.2-1.7l28.6-39c2.6-3.7 1.8-8.7-1.8-11.2z"></path></svg>
                         <div style="white-space: nowrap; overflow: hidden">
-                            {`${(new Date(parseInt(card.dueDate))).toLocaleString(SaveLoadManager.getData().displayLanguage, card.dueDateIsAllDayEvent || !SaveLoadManager.getData().showDueDateTimeOnCards ? {day: "numeric", month: "long"} : {minute: "numeric", hour: "numeric", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12", day: "numeric", month: "long"})}`}
+                            {formatDueDate(parseInt(card.dueDate), SaveLoadManager.getData().displayLanguage, card.dueDateIsAllDayEvent || !SaveLoadManager.getData().showDueDateTimeOnCards ? {day: "numeric", month: "long"} : {minute: "numeric", hour: "numeric", hourCycle: SaveLoadManager.getData().use24HourFormat ? "h23" : "h12", day: "numeric", month: "long"})}
                         </div>
                     </div>
                 {/if}
@@ -349,10 +372,10 @@
                         {existingAttachmentsCount}
                     </div>
                 {/if}
-                {#if amountOfTodosInCard(card) > 0}
+                {#if todoCounts.total > 0}
                     <div class="todos">
                         <svg style="height: 1em" stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M168.531 215.469l-29.864 29.864 96 96L448 128l-29.864-29.864-183.469 182.395-66.136-65.062zm236.802 189.864H106.667V106.667H320V64H106.667C83.198 64 64 83.198 64 106.667v298.666C64 428.802 83.198 448 106.667 448h298.666C428.802 448 448 428.802 448 405.333V234.667h-42.667v170.666z"></path></svg>
-                        {`${amountOfTodosInCard(card, true)}/${amountOfTodosInCard(card)}`}
+                        {`${todoCounts.completed}/${todoCounts.total}`}
                     </div>
                 {/if}
             </div>

@@ -84,7 +84,16 @@
         onblur={cancelBackgroundPreload}
         onclick={(e) => {
             cancelBackgroundPreload();
-            SaveLoadManager.getData().setBoardLastOpenedTime(board.id);
+            // Defer persisting `lastOpened` past the ~600ms board-open animation so the debounced
+            // `JSON.stringify` + disk write of `Takma.json` doesn't collide with mounting lists.
+            const openedBoardId = board.id;
+            const openedAt = Date.now();
+            setTimeout(() => {
+                if (SaveLoadManager.getData().getBoard(openedBoardId))
+                {
+                    SaveLoadManager.getData().setBoardLastOpenedTime(openedBoardId, openedAt);
+                }
+            }, 500);
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
             {
                 selectedBoardId.value = board.id;

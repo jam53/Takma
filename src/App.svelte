@@ -115,8 +115,8 @@
 
         // Double rAF guarantees the browser paints the initial button rect before transitioning.
         // Schedule the mount/handoff timers *inside* this callback rather than before it: on slow
-        // frames (e.g. software-rendered Linux VMs), two rAF ticks can take longer than 170ms,
-        // which would otherwise fire the 170ms timer (resetting `welcomeReceding = false`) *before*
+        // frames (e.g. software-rendered Linux VMs), two rAF ticks can take longer than 100ms,
+        // which would otherwise fire the mount timer (resetting `welcomeReceding = false`) *before*
         // this callback sets `welcomeReceding = true`, leaving the welcome screen permanently dimmed
         // and unclickable when returning from the board.
         requestAnimationFrame(() => {
@@ -125,12 +125,13 @@
                 welcomeReceding = true;
                 overlayStyle = "top: 0px; left: 0px; width: 100vw; height: 100vh; border-radius: 0px; transition: top 260ms cubic-bezier(0.22, 1, 0.36, 1), left 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);";
 
-                // Mount BoardScreen once the expanding tile covers ~90% of the viewport so lists flow right out of the expand
+                // Mount BoardScreen once the steep ease-out expand covers ~75-80% of the viewport so
+                // lists flow directly out of the expand without pausing until the background settles.
                 scheduleTransitionTimeout(() => {
                     if (token !== transitionToken) return;
                     selectedBoardId.value = boardId;
                     welcomeReceding = false;
-                }, 170);
+                }, 100);
 
                 // Once the expand lands, hand off the background seamlessly to document.body and remove the overlay
                 scheduleTransitionTimeout(() => {
