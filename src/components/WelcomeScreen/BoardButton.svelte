@@ -136,6 +136,7 @@
     button {
         border: none;
         border-radius: 5px;
+        overflow: hidden;
 
         display: flex;
         flex-direction: column;
@@ -145,26 +146,25 @@
     }
 
     .bottomBar {
+        position: relative;
         display: flex;
         justify-content: center;
         align-items: end;
 
         border-radius: 0 0 5px 5px;
 
-        margin: 0;
-
-        width: 100%;
+        /* Oversize by 1px on the bottom/left/right and let `button { overflow: hidden }` clip it.
+           At fractional Windows DPI scaling (e.g. 125%/150%), Chromium rounds the composited
+           `backdrop-filter` layer independently from the underlying `<img>`, leaving a 1-2px
+           unblurred sliver along the bottom edge without this overhang. */
+        margin: 0 -1px -1px -1px;
+        width: calc(100% + 2px);
         height: 2em;
 
-        padding: 1em 0 5px 0;
+        padding: 1em 1px 6px 1px;
 
-        -webkit-mask: -webkit-gradient(
-                linear,
-                left 35%,
-                left 0%,
-                from(rgba(0, 0, 0, 1)),
-                to(rgba(0, 0, 0, 0))
-        );
+        -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 35%);
+        mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 35%);
         background-color: rgba(38, 36, 36, 0.4);
         backdrop-filter: blur(3px);
 
@@ -198,8 +198,9 @@
     }
 
     img {
-        height: inherit;
-        width: inherit;
+        inset: 0;
+        height: 100%;
+        width: 100%;
         border-radius: inherit;
         position: absolute;
         object-fit: cover;
