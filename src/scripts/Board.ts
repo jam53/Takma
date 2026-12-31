@@ -76,6 +76,8 @@ export interface TodoItem
 
 export type SortBoardsFunctionName = "sortByCreationDateAscending" | "sortByCreationDateDescending" | "sortByMostRecentlyOpened" | "sortByLeastRecentlyOpened" | "sortAlphabeticallyAscending" | "sortAlphabeticallyDescending" | "dontSort";
 
+export type DueDatesCalendarMode = "timeGridDay" | "timeGridWeek" | "dayGridMonth";
+
 export interface WindowState
 {
     width: number,

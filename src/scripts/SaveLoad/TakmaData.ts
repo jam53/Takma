@@ -1,5 +1,5 @@
 import {SaveLoadManager} from "./SaveLoadManager";
-import type {Board, Card, Checklist, Label, List, RestoreTrashedItemResult, ShowConfirmationPreferences, SortBoardsFunctionName, TodoItem, TrashedItem, WindowState} from "../Board";
+import type {Board, Card, Checklist, DueDatesCalendarMode, Label, List, RestoreTrashedItemResult, ShowConfirmationPreferences, SortBoardsFunctionName, TodoItem, TrashedItem, WindowState} from "../Board";
 import {exists, readDir, remove, stat} from "@tauri-apps/plugin-fs";
 import {saveAbsoluteFilePathToSaveDirectory, saveFilePathToSaveDirectory} from "../TakmaDataFolderIO";
 import {join, resolve, resolveResource, resourceDir} from "@tauri-apps/api/path";
@@ -46,6 +46,8 @@ export class TakmaData
     private _firstDayOfWeek: number = 1; // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
     private _use24HourFormat: boolean = true; // true = 24-hour clock (23:XX), false = 12-hour clock (AM/PM)
     private _showDueDateTimeOnCards: boolean = true; // Whether card previews on the board screen display the time alongside the due date
+    private _dueDatesOverviewCalendarView: boolean = false; // Whether the due dates overview popup opens in calendar view (true) or list view (false)
+    private _dueDatesOverviewCalendarMode: DueDatesCalendarMode = "timeGridWeek"; // Last active calendar granularity (day, week, or month) in the due dates overview popup
     private _listWidth: number = 17.25; // Width of lists on the board screen in rem
     private _listFontSize: number = 100; // Font size scaling of lists on the board screen in percent
     private _deletedActivityTimestamps: number[] = []; // Creation timestamps of deleted boards, lists, cards, and checklists so historical activity charts remain accurate after deletions
@@ -188,6 +190,30 @@ export class TakmaData
     {
         debug("Set show due date time on cards preference to: " + value);
         this._showDueDateTimeOnCards = value;
+        SaveLoadManager.saveToDisk();
+    }
+
+    get dueDatesOverviewCalendarView(): boolean
+    {
+        return this._dueDatesOverviewCalendarView;
+    }
+
+    set dueDatesOverviewCalendarView(value: boolean)
+    {
+        debug("Set due dates overview calendar view preference to: " + value);
+        this._dueDatesOverviewCalendarView = value;
+        SaveLoadManager.saveToDisk();
+    }
+
+    get dueDatesOverviewCalendarMode(): DueDatesCalendarMode
+    {
+        return this._dueDatesOverviewCalendarMode;
+    }
+
+    set dueDatesOverviewCalendarMode(value: DueDatesCalendarMode)
+    {
+        debug("Set due dates overview calendar mode to: " + value);
+        this._dueDatesOverviewCalendarMode = value;
         SaveLoadManager.saveToDisk();
     }
 

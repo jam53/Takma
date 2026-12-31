@@ -48,9 +48,12 @@
     import {info} from "@tauri-apps/plugin-log";
     import {Calendar, TimeGrid, DayGrid} from '@event-calendar/core';
     import '@event-calendar/core/index.css';
+    import type {DueDatesCalendarMode} from "../../scripts/Board";
+
+    const VALID_CALENDAR_MODES: ReadonlySet<string> = new Set<DueDatesCalendarMode>(["timeGridDay", "timeGridWeek", "dayGridMonth"]);
 
     let showPopup = $state(true); dueDatesOverviewPopupIsVisible.value = true;
-    let showCalendarView = $state(false);
+    let showCalendarView = $state(SaveLoadManager.getData().dueDatesOverviewCalendarView);
     let popupElement: HTMLElement | null = $state(null);
     let resizeTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -59,6 +62,7 @@
         if (!popupElement || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
         {
             showCalendarView = !showCalendarView;
+            SaveLoadManager.getData().dueDatesOverviewCalendarView = showCalendarView;
             return;
         }
 
@@ -66,6 +70,7 @@
         const startRect = popupElement.getBoundingClientRect();
 
         showCalendarView = !showCalendarView;
+        SaveLoadManager.getData().dueDatesOverviewCalendarView = showCalendarView;
         await tick();
 
         // Measure the natural target size (including max-height/scrollbar) before locking for the transition
@@ -220,9 +225,21 @@
 
     function getCalendarOptions() {
         const hourCycle = SaveLoadManager.getData().use24HourFormat ? "h23" : "h12";
+        const savedMode = SaveLoadManager.getData().dueDatesOverviewCalendarMode;
+        const initialView: DueDatesCalendarMode = VALID_CALENDAR_MODES.has(savedMode) ? savedMode : "timeGridWeek";
 
         return {
-            view: 'timeGridWeek',
+            view: initialView,
+            viewDidMount: (info: any) => {
+                const viewType = info?.view?.type;
+                if (
+                    typeof viewType === "string" &&
+                    VALID_CALENDAR_MODES.has(viewType) &&
+                    SaveLoadManager.getData().dueDatesOverviewCalendarMode !== viewType
+                ) {
+                    SaveLoadManager.getData().dueDatesOverviewCalendarMode = viewType as DueDatesCalendarMode;
+                }
+            },
             locale: SaveLoadManager.getData().displayLanguage,
             weekNumbers: true,
             allDayContent: I18n.t("allDay"),
