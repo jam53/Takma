@@ -336,6 +336,8 @@
         display: flex;
         align-items: center;
         gap: 0.5em;
+        min-width: 0;
+        max-width: 100%;
     }
 
     .checklistTopTitleHolder:hover, :global(.typingChecklistTitle) {
@@ -356,12 +358,14 @@
         font-size: large;
         padding: 0.25em 0.25em;
         background: none;
-        word-break: break-all;
+        word-break: break-word;
         box-shadow: none;
         border: none;
         resize: none;
         field-sizing: content;
         color: var(--main-text);
+        min-width: 0;
+        max-width: 100%;
     }
 
     .checklistTopTitleHolder textarea::placeholder {
