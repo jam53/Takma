@@ -113,44 +113,51 @@
             });
         }
 
-        // Double rAF guarantees the browser paints the initial button rect before transitioning
+        // Double rAF guarantees the browser paints the initial button rect before transitioning.
+        // Schedule the mount/handoff timers *inside* this callback rather than before it: on slow
+        // frames (e.g. software-rendered Linux VMs), two rAF ticks can take longer than 170ms,
+        // which would otherwise fire the 170ms timer (resetting `welcomeReceding = false`) *before*
+        // this callback sets `welcomeReceding = true`, leaving the welcome screen permanently dimmed
+        // and unclickable when returning from the board.
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
                 if (token !== transitionToken) return;
                 welcomeReceding = true;
                 overlayStyle = "top: 0px; left: 0px; width: 100vw; height: 100vh; border-radius: 0px; transition: top 260ms cubic-bezier(0.22, 1, 0.36, 1), left 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1), height 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);";
+
+                // Mount BoardScreen once the expanding tile covers ~90% of the viewport so lists flow right out of the expand
+                scheduleTransitionTimeout(() => {
+                    if (token !== transitionToken) return;
+                    selectedBoardId.value = boardId;
+                    welcomeReceding = false;
+                }, 170);
+
+                // Once the expand lands, hand off the background seamlessly to document.body and remove the overlay
+                scheduleTransitionTimeout(() => {
+                    if (token !== transitionToken || selectedBoardId.value !== boardId) return;
+                    hasHandedOffToBody = true;
+                    lastBoardBgUrl = decodedFullUrlOfBackgroundImage ?? thumbnailSource;
+                    setBodyBackgroundImmediately(lastBoardBgUrl);
+
+                    requestAnimationFrame(() => {
+                        if (token !== transitionToken) return;
+                        overlayVisible = false;
+                        welcomeReceding = false;
+                        boardTransition.active = false;
+                        boardTransition.phase = "idle";
+                        boardTransition.boardId = "";
+                        boardTransition.hiddenBoardId = "";
+                    });
+                }, 270);
             });
         });
-
-        // Mount BoardScreen once the expanding tile covers ~90% of the viewport so lists flow right out of the expand
-        scheduleTransitionTimeout(() => {
-            if (token !== transitionToken) return;
-            selectedBoardId.value = boardId;
-            welcomeReceding = false;
-        }, 170);
-
-        // Once the expand lands, hand off the background seamlessly to document.body and remove the overlay
-        scheduleTransitionTimeout(() => {
-            if (token !== transitionToken || selectedBoardId.value !== boardId) return;
-            hasHandedOffToBody = true;
-            lastBoardBgUrl = decodedFullUrlOfBackgroundImage ?? thumbnailSource;
-            setBodyBackgroundImmediately(lastBoardBgUrl);
-
-            requestAnimationFrame(() => {
-                if (token !== transitionToken) return;
-                overlayVisible = false;
-                boardTransition.active = false;
-                boardTransition.phase = "idle";
-                boardTransition.boardId = "";
-                boardTransition.hiddenBoardId = "";
-            });
-        }, 270);
     }
 
     async function runCloseBoardTransition(closingBoardId: string, bgUrl: string)
     {
         const token = ++transitionToken;
         clearTransitionTimers();
+        welcomeReceding = false;
 
         boardTransition.active = true;
         boardTransition.phase = "closing";
@@ -247,6 +254,7 @@
             untrack(() => {
                 clearTransitionTimers();
                 overlayVisible = false;
+                welcomeReceding = false;
                 boardTransition.active = false;
                 boardTransition.phase = "idle";
                 boardTransition.hiddenBoardId = "";
@@ -271,6 +279,7 @@
                     transitionToken++;
                     clearTransitionTimers();
                     overlayVisible = false;
+                    welcomeReceding = false;
                     boardTransition.active = false;
                     boardTransition.phase = "idle";
                     boardTransition.hiddenBoardId = "";
@@ -304,6 +313,7 @@
             }
             else
             {
+                welcomeReceding = false;
                 document.body.style.backgroundImage = "";
                 document.body.style.backgroundColor = `var(--background-color)`;
             }
