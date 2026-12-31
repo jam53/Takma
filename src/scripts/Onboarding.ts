@@ -1,14 +1,16 @@
 import introJs from "intro.js";
 import "intro.js/introjs.css";
 import {SaveLoadManager} from "./SaveLoad/SaveLoadManager";
-import {readDir} from "@tauri-apps/plugin-fs";
-import {resolve, resolveResource, resourceDir} from "@tauri-apps/api/path";
+import {BaseDirectory, exists, readDir} from "@tauri-apps/plugin-fs";
+import {resolve, resourceDir} from "@tauri-apps/api/path";
 import {shuffle} from "./KnuthShuffle";
 import CardCreationDateVideo from "../videos/OnboardingCardCreationDate.mp4";
 import ShiftClickDeleteCardVideo from "../videos/OnboardingShiftClickDeleteCard.mp4";
+import paintDrops from "../images/PaintDropsScuNET2x_Brightness19Saturation10CleanedEffort6Quality90.webp";
+import {saveArrayBufferToTempFile} from "./TakmaDataFolderIO";
 import {I18n} from "./I18n/I18n";
 import {relaunch} from "@tauri-apps/plugin-process";
-import {info} from "@tauri-apps/plugin-log";
+import {info, warn} from "@tauri-apps/plugin-log";
 
 /**
  * This function starts the onboarding for the welcome screen. Once the onboarding for the welcome screen is finished, it calls the function that handles the onboarding for the board screen
@@ -41,9 +43,34 @@ export default function startWelcomeScreenOnBoarding(setSelectedBoard: (id: stri
     }).onComplete(async () => {
         onboardingStepComplete = true;
 
-        const includedImagesPaths = await Promise.all((await readDir((await resolveResource("resources/backgrounds/")))).map(async fileEntry => await resolve(await resourceDir(), "resources", "backgrounds", fileEntry.name)));
-        shuffle(includedImagesPaths);
-        const boardBg = includedImagesPaths[0];
+        let boardBg = "";
+        try
+        {
+            const BACKGROUND_IMAGES_DIR = "resources/backgrounds/";
+            if (await exists(BACKGROUND_IMAGES_DIR, {baseDir: BaseDirectory.Resource}))
+            {
+                const entries = (await readDir(BACKGROUND_IMAGES_DIR, {baseDir: BaseDirectory.Resource})).filter(entry => entry.isFile && entry.name);
+                if (entries.length > 0)
+                {
+                    const includedImagesPaths = await Promise.all(entries.map(async fileEntry => await resolve(await resourceDir(), "resources", "backgrounds", fileEntry.name)));
+                    shuffle(includedImagesPaths);
+                    boardBg = includedImagesPaths[0];
+                }
+            }
+        }
+        catch (err)
+        {
+            warn(`Failed to read bundled background images for onboarding: ${err}`);
+        }
+
+        if (!boardBg)
+        {
+            // Fall back to the Vite-bundled image (same as NewBoardPopup) so onboarding still works
+            // if the `resources/backgrounds/` directory is missing, empty, or unreadable.
+            warn("Couldn't load any background images included with Takma for onboarding. Falling back to default included image: " + paintDrops);
+            const defaultImageBlob = await (await fetch(paintDrops)).blob();
+            boardBg = await saveArrayBufferToTempFile(await defaultImageBlob.arrayBuffer(), "fallback.webp");
+        }
 
         const boardId = await SaveLoadManager.getData().createNewBoard(I18n.t("onboarding"), boardBg); //Create a new board that will be used for the rest of the onboarding. This board will be deleted at the end of the onboarding
         const listId = SaveLoadManager.getData().createNewList(boardId, I18n.t("listTitle"));
