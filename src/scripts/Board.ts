@@ -8,7 +8,7 @@ import {SaveLoadManager} from "./SaveLoad/SaveLoadManager";
 import {exists} from "@tauri-apps/plugin-fs";
 import {join} from "@tauri-apps/api/path";
 import {debug, info, warn} from "@tauri-apps/plugin-log";
-import {performSearchInText} from "./SearchText";
+import {extractMatchSnippet, matchSearchInText, parseSearchQuery, stripMarkdownForSearch} from "./SearchText";
 import {WebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {emitTo} from "@tauri-apps/api/event";
 import {selectedBoardId} from "./Stores.svelte";
@@ -340,6 +340,119 @@ export async function duplicateBoard(board: Board, filePathsAbsolute: boolean = 
     return board;
 }
 
+export type CardSearchMatchSource = "title" | "checklist" | "todo" | "description";
+
+export interface CardSearchMatch {
+    matched: boolean;
+    /** Higher score = more relevant (exact title match > fuzzy title > checklist/todo > description). */
+    score: number;
+    /** Primary source of the match, useful when deciding whether to show a context snippet. */
+    source: CardSearchMatchSource | null;
+    /** Clean text snippet from the matching non-title field, or null when the title already covers the query. */
+    contextSnippet: string | null;
+}
+
+/**
+ * Evaluates a card against `searchQuery`, returning match status, a relevance score for ranking,
+ * and a context snippet when the match (or part of a multi-word match) came from a checklist,
+ * todo item, or the card description.
+ */
+export function matchCardSearch(card: Card, searchQuery: string): CardSearchMatch {
+    const { phrases, words } = parseSearchQuery(searchQuery);
+    if (phrases.length === 0 && words.length === 0) {
+        return { matched: true, score: 0, source: "title", contextSnippet: null };
+    }
+
+    const cleanDescription = stripMarkdownForSearch(card.description);
+    const checklistTitles = card.checklists.map(c => c.title).filter(Boolean);
+    const todoItems = card.checklists.flatMap(c => c.todos).map(t => t.content).filter(Boolean);
+
+    // First verify that ALL query terms appear somewhere across the card's searchable fields
+    // (preserving multi-word searches spread across title, description, and checklists).
+    const combinedText = [card.title, cleanDescription, ...checklistTitles, ...todoItems].join(' ');
+    const overall = matchSearchInText(searchQuery, combinedText);
+    if (!overall.matched) {
+        return { matched: false, score: 0, source: null, contextSnippet: null };
+    }
+
+    const titleMatch = matchSearchInText(searchQuery, card.title);
+    const normalizedQuery = searchQuery.toLowerCase().trim();
+
+    if (titleMatch.matched) {
+        let score = titleMatch.usedFuzzy ? 70 : 100;
+        if (!titleMatch.usedFuzzy && card.title.toLowerCase().startsWith(normalizedQuery)) {
+            score = 120;
+        }
+        return { matched: true, score, source: "title", contextSnippet: null };
+    }
+
+    // The title alone didn't satisfy the full query — locate the best non-title context snippet.
+    for (const todoText of todoItems) {
+        const m = matchSearchInText(searchQuery, todoText);
+        if (m.matched) {
+            return {
+                matched: true,
+                score: m.usedFuzzy ? 45 : 60,
+                source: "todo",
+                contextSnippet: extractMatchSnippet(todoText, searchQuery),
+            };
+        }
+    }
+
+    for (const clTitle of checklistTitles) {
+        const m = matchSearchInText(searchQuery, clTitle);
+        if (m.matched) {
+            return {
+                matched: true,
+                score: m.usedFuzzy ? 45 : 60,
+                source: "checklist",
+                contextSnippet: extractMatchSnippet(clTitle, searchQuery),
+            };
+        }
+    }
+
+    const descMatch = matchSearchInText(searchQuery, cleanDescription);
+    if (descMatch.matched) {
+        return {
+            matched: true,
+            score: descMatch.usedFuzzy ? 30 : 45,
+            source: "description",
+            contextSnippet: extractMatchSnippet(cleanDescription, searchQuery),
+        };
+    }
+
+    // Multi-word query split across fields (e.g. one word in title, another in description/todo):
+    // snippet around the terms missing from the title so we highlight why a non-title field matched.
+    const unmatchedPhrases = phrases.filter(p => !matchSearchInText(`"${p}"`, card.title).matched);
+    const unmatchedWords = words.filter(w => !matchSearchInText(w, card.title).matched);
+    const missingFromTitleQuery = [
+        ...unmatchedPhrases.map(p => `"${p}"`),
+        ...unmatchedWords,
+    ].join(' ') || searchQuery;
+
+    for (const todoText of todoItems) {
+        const snippet = extractMatchSnippet(todoText, missingFromTitleQuery);
+        if (snippet) {
+            return { matched: true, score: overall.usedFuzzy ? 35 : 50, source: "todo", contextSnippet: snippet };
+        }
+    }
+
+    for (const clTitle of checklistTitles) {
+        const snippet = extractMatchSnippet(clTitle, missingFromTitleQuery);
+        if (snippet) {
+            return { matched: true, score: overall.usedFuzzy ? 35 : 50, source: "checklist", contextSnippet: snippet };
+        }
+    }
+
+    const descSnippet = extractMatchSnippet(cleanDescription, missingFromTitleQuery);
+    return {
+        matched: true,
+        score: overall.usedFuzzy ? 25 : 40,
+        source: descSnippet ? "description" : "title",
+        contextSnippet: descSnippet,
+    };
+}
+
 /**
  * Checks if a card contains a given string in its searchable content
  * using a flexible search strategy (exact, all-words, or fuzzy).
@@ -349,18 +462,7 @@ export async function duplicateBoard(board: Board, filePathsAbsolute: boolean = 
  * @returns True if the string is found, false otherwise.
  */
 export function cardContainsString(card: Card, searchQuery: string): boolean {
-    // Gather all searchable content into a single string.
-    // Concatenating fields ensures that a search for multiple unquoted words
-    // (e.g., 'title word description word') can match a card where those words
-    // are spread across the title, description, and checklist items.
-    const searchableText = (
-        card.title + ' ' +
-        card.description + ' ' +
-        card.checklists.map(checklist => checklist.title).join(' ') + ' ' +
-        card.checklists.flatMap(checklist => checklist.todos).map(todo => todo.content).join(' ')
-    ).toLowerCase();
-
-    return performSearchInText(searchQuery, searchableText);
+    return matchCardSearch(card, searchQuery).matched;
 }
 
 /**

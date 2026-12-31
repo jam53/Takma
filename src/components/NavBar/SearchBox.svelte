@@ -1,12 +1,12 @@
 <script lang="ts">
-    import {type Board, type Card, cardContainsString} from "../../scripts/Board";
+    import {type Board, type Card, type CardSearchMatchSource, matchCardSearch} from "../../scripts/Board";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {searchBarValue, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte";
     import {getThumbnail} from "../../scripts/ThumbnailGenerator";
     import {slide} from "svelte/transition";
     import {flip} from "svelte/animate";
     import {clickOutside} from "../../scripts/ClickOutside";
-    import {performSearchInText} from "../../scripts/SearchText";
+    import {getHighlightSegments, matchSearchInText} from "../../scripts/SearchText";
     import {I18n} from "../../scripts/I18n/I18n";
 
     interface Props {
@@ -21,86 +21,72 @@
         listTitle: string,
         boardTitle: string,
         boardId: string,
-        isBoardArchived: boolean
+        isBoardArchived: boolean,
+        score: number,
+        matchSource: CardSearchMatchSource | null,
+        contextSnippet: string | null,
     }[] = $derived(
-        SaveLoadManager.getData().boards.flatMap(board =>
-            board.lists.flatMap(list =>
-                list.cards
-                    .filter(card =>
-                        cardContainsString(card, searchBarValue.value) && !(hideArchivedCards && board.archived)
+        !showSearchBox || !searchBarValue.value.trim()
+            ? []
+            : SaveLoadManager.getData().boards
+                .flatMap(board =>
+                    board.lists.flatMap(list =>
+                        list.cards
+                            .filter(() => !(hideArchivedCards && board.archived))
+                            .map(card => {
+                                const match = matchCardSearch(card, searchBarValue.value);
+                                return match.matched
+                                    ? {
+                                        card,
+                                        listTitle: list.title,
+                                        boardTitle: board.title,
+                                        boardId: board.id,
+                                        isBoardArchived: board.archived,
+                                        score: match.score,
+                                        matchSource: match.source,
+                                        contextSnippet: match.contextSnippet,
+                                    }
+                                    : null;
+                            })
+                            .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
                     )
-                    .map(card => ({
-                        card,
-                        listTitle: list.title,
-                        boardTitle: board.title,
-                        boardId: board.id,
-                        isBoardArchived: board.archived
-                    }))
-            )
-        )
+                )
+                .sort((a, b) => {
+                    // Rank non-archived boards ahead of archived ones, then by match relevance score
+                    if (a.isBoardArchived !== b.isBoardArchived) {
+                        return a.isBoardArchived ? 1 : -1;
+                    }
+                    return b.score - a.score;
+                })
     );
 
     let filteredBoards: Board[] = $derived(
-        SaveLoadManager.getData().boards.filter(board =>
-            performSearchInText(searchBarValue.value, board.title.toLowerCase())
-        )
+        !showSearchBox || !searchBarValue.value.trim()
+            ? []
+            : SaveLoadManager.getData().boards
+                .map(board => {
+                    const match = matchSearchInText(searchBarValue.value, board.title);
+                    return match.matched ? { board, usedFuzzy: match.usedFuzzy } : null;
+                })
+                .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+                .sort((a, b) => {
+                    if (a.board.archived !== b.board.archived) return a.board.archived ? 1 : -1;
+                    if (a.usedFuzzy !== b.usedFuzzy) return a.usedFuzzy ? 1 : -1;
+                    return 0;
+                })
+                .map(entry => entry.board)
     );
 
     let showAllMatchedCards: boolean = $derived(!showSearchBox); // Reset to false when search box becomes visible
     let hideArchivedCards: boolean = $derived(!showSearchBox); // Reset to false when search box becomes visible
     const CARDS_SHOWN_BY_DEFAULT = 10;
-
-
-    /**
-     * Highlights all occurrences of query words or exact phrases inside text.
-     *
-     * Behavior:
-     * - Quoted phrases (e.g., '"project scope"') are highlighted exactly as a unit.
-     * - Unquoted words are highlighted individually (e.g., 'one three' highlights 'one' and 'three').
-     *
-     * Example:
-     * highlightText('one two three four', 'one three')
-     * → '<span class="highlightText">one</span> two <span class="highlightText">three</span> four'
-     *
-     * highlightText('project scope planning', '"project scope" plan')
-     * → '<span class="highlightText">project scope</span> <span class="highlightText">plan</span>ning'
-     */
-    function highlightText(text: string, query: string): string {
-        if (!query) {
-            return text
-        }
-
-        // Find quoted phrases
-        const phraseMatches: string[] = [];
-        const quotedRegex = /"([^"]+)"/g;
-        let match;
-        while ((match = quotedRegex.exec(query)) !== null) {
-            if (match[1].trim()) phraseMatches.push(match[1].trim());
-        }
-
-        // Find remaining unquoted words
-        const unquoted = query
-            .replace(/"[^"]*"/g, " ") // remove quoted parts
-            .trim()
-            .split(/\s+/)
-            .filter(w => w.length > 0);
-
-        const allTerms = [...phraseMatches, ...unquoted];
-
-        if (allTerms.length === 0) {
-            return text
-        }
-
-        // Escape regex special characters for each term
-        const escapedTerms = allTerms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-
-        // Build regex that matches any term, global & case-insensitive
-        const regex = new RegExp(`(${escapedTerms.join("|")})`, "gi");
-
-        // Replace all matches with highlighted span
-        return text.replace(regex, `<span class="highlightText">$1</span>`);
-    }
 </script>
+
+{#snippet highlightedText(text: string)}
+    {#each getHighlightSegments(text, searchBarValue.value) as segment}
+        {#if segment.highlighted}<span class="highlightText">{segment.text}</span>{:else}{segment.text}{/if}
+    {/each}
+{/snippet}
 
 {#if showSearchBox}
     <div class="searchBox"
@@ -142,8 +128,16 @@
                             {/if}
                             <div class="itemText">
                                 <p>
-                                    {@html highlightText(card.card.title, searchBarValue.value)}
+                                    {@render highlightedText(card.card.title)}
                                 </p>
+                                {#if card.contextSnippet}
+                                    <p class="matchContext">
+                                        {#if card.matchSource === "todo" || card.matchSource === "checklist"}
+                                            <span class="matchSourceTag">{I18n.t("checklist")}:</span>
+                                        {/if}
+                                        {@render highlightedText(card.contextSnippet)}
+                                    </p>
+                                {/if}
                                 <p style="font-size: small; font-weight: 200">
                                     {card.boardTitle} {card.boardTitle && card.listTitle ? "•" : ""} {card.listTitle}
                                 </p>
@@ -187,7 +181,7 @@
                             {/await}
                             <div class="itemText">
                                 <p>
-                                    {@html highlightText(board.title, searchBarValue.value)}
+                                    {@render highlightedText(board.title)}
                                 </p>
                                 <div>
                                     {#if board.favourite}
@@ -276,6 +270,17 @@
         margin: 0;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+
+    .item p.matchContext {
+        font-size: 0.85em;
+        opacity: 0.82;
+        white-space: nowrap;
+    }
+
+    .matchSourceTag {
+        font-weight: 600;
+        margin-right: 0.25em;
     }
 
     .item svg, .item img {
