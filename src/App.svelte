@@ -507,7 +507,21 @@
         }
     }
 
+    const VERSION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+    // Check wall-clock elapsed time on a 15-minute poll plus focus/visibility events rather than
+    // a single `setTimeout(..., 24h)`, because timers pause while the PC sleeps or hibernates and
+    // would otherwise drift by days before running the next check.
+    const VERSION_CHECK_POLL_MS = 15 * 60 * 1000;
+    let lastVersionCheckAt = 0;
+    let isVersionCheckInFlight = false;
+
     async function versionCheck() {
+        if (isVersionCheckInFlight) return;
+        isVersionCheckInFlight = true;
+        // Stamp the attempt up front so offline users don't trigger repeated failed fetches on
+        // every window focus or visibility change.
+        lastVersionCheckAt = Date.now();
+
         try {
             const currentVersion = `${await getVersion()} (${build})`;
 
@@ -517,12 +531,27 @@
             await debug(`Installed Takma version: ${currentVersion} - latest available version: ${latestVersion}`);
         } catch (ex) {
             await warn(`Failed to perform version check: ${ex}`);
+        } finally {
+            isVersionCheckInFlight = false;
         }
-
-        // Schedule next version check for 24 hours from now
-        setTimeout(versionCheck, 24 * 60 * 60 * 1000);
     }
-    !import.meta.env.DEV && versionCheck();
+
+    function maybeRunVersionCheck() {
+        if (Date.now() - lastVersionCheckAt >= VERSION_CHECK_INTERVAL_MS) {
+            void versionCheck();
+        }
+    }
+
+    if (!import.meta.env.DEV) {
+        void versionCheck();
+        setInterval(maybeRunVersionCheck, VERSION_CHECK_POLL_MS);
+        window.addEventListener("focus", maybeRunVersionCheck);
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+                maybeRunVersionCheck();
+            }
+        });
+    }
 </script>
 
 <main class="wrapper" id="main">
