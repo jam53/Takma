@@ -144,6 +144,9 @@
         boardId: string,
         cardId: string,
         complete: boolean,
+        firstLabelColor: string | null,
+        firstLabelTitleColor: string | null,
+        firstLabelTitle: string,
     }
 
     function getAllCardsWithDueDates(): CardWithDueDate[]
@@ -153,7 +156,11 @@
         let allDueDates: CardWithDueDate[] = [];
         SaveLoadManager.getData().boards.forEach(board =>
             board.lists.forEach(list =>
-                list.cards.filter(card => card.dueDate !== null).forEach(card =>
+                list.cards.filter(card => card.dueDate !== null).forEach(card => {
+                    const firstLabel = card.labelIds
+                        .map(labelId => board.labels.find(label => label.id === labelId))
+                        .find(label => label !== undefined) ?? null;
+
                     allDueDates.push({
                         cardTitle: card.title,
                         boardOrListTitle: selectedBoardId.value === "" ? board.title : list.title,
@@ -161,8 +168,12 @@
                         dueDateIsAllDayEvent: card.dueDateIsAllDayEvent,
                         boardId: board.id,
                         cardId: card.id,
-                        complete: card.complete
-                    }))
+                        complete: card.complete,
+                        firstLabelColor: firstLabel?.color ?? null,
+                        firstLabelTitleColor: firstLabel?.titleColor ?? null,
+                        firstLabelTitle: firstLabel?.title ?? "",
+                    });
+                })
             )
         );
 
@@ -227,6 +238,10 @@
         const hourCycle = SaveLoadManager.getData().use24HourFormat ? "h23" : "h12";
         const savedMode = SaveLoadManager.getData().dueDatesOverviewCalendarMode;
         const initialView: DueDatesCalendarMode = VALID_CALENDAR_MODES.has(savedMode) ? savedMode : "timeGridWeek";
+        const computedBodyStyle = window.getComputedStyle(document.body);
+        const accentColor = computedBodyStyle.getPropertyValue("--accent");
+        const successTextColor = computedBodyStyle.getPropertyValue("--dueDateItemColorSuccess");
+        const successBackgroundColor = computedBodyStyle.getPropertyValue("--dueDateItemBackgroundSuccess");
 
         return {
             view: initialView,
@@ -334,9 +349,14 @@
                     }
                 }
 
-                const accentColor = window.getComputedStyle(document.body).getPropertyValue("--accent");
-                const successTextColor = window.getComputedStyle(document.body).getPropertyValue("--dueDateItemColorSuccess");
-                const successBackgroundColor = window.getComputedStyle(document.body).getPropertyValue("--dueDateItemBackgroundSuccess");
+                // Completed cards keep their green completion styling; otherwise color by the card's
+                // first label (falling back to the app accent color when unlabeled).
+                const backgroundColor = cardWithDueDate.complete
+                    ? successBackgroundColor
+                    : (cardWithDueDate.firstLabelColor ?? accentColor);
+                const textColor = cardWithDueDate.complete
+                    ? successTextColor
+                    : (cardWithDueDate.firstLabelColor ? (cardWithDueDate.firstLabelTitleColor || "white") : "white");
 
                 return {
                     id: cardWithDueDate.cardId,
@@ -344,8 +364,8 @@
                     start,
                     end,
                     allDay: cardWithDueDate.dueDateIsAllDayEvent,
-                    backgroundColor: cardWithDueDate.complete ? successBackgroundColor : accentColor,
-                    textColor: cardWithDueDate.complete ? successTextColor : "white",
+                    backgroundColor,
+                    textColor,
                     extendedProps: {
                         boardId: cardWithDueDate.boardId,
                         cardId: cardWithDueDate.cardId,
@@ -402,7 +422,7 @@
                                  onclick={() => openCard(dueDateItem.boardId, dueDateItem.cardId)}
                             >
                                 <h4>
-                                    <span class="dueDateCardTitle">{dueDateItem.cardTitle}</span><span class="dueDateSecondary">{" | "}{dueDateItem.boardOrListTitle}</span>
+                                    {#if dueDateItem.firstLabelColor}<span class="labelDot" style="background-color: {dueDateItem.firstLabelColor}" title={dueDateItem.firstLabelTitle}></span>{/if}<span class="dueDateCardTitle">{dueDateItem.cardTitle}</span><span class="dueDateSecondary">{" | "}{dueDateItem.boardOrListTitle}</span>
                                 </h4>
                                 <hr>
                                 <span>
@@ -526,6 +546,19 @@
 
     .dueDateSecondary {
         font-weight: 300;
+    }
+
+    .labelDot {
+        display: inline-block;
+        /* Use an even integer pixel size and offset so subpixel rounding doesn't snap width and
+           height differently (e.g. 10x11) and make the circle look slightly oval. */
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 0.45em;
+        vertical-align: middle;
+        position: relative;
+        top: -1px;
     }
 
     .dueDateItem > span {
