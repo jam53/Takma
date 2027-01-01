@@ -79,12 +79,13 @@ export default function startWelcomeScreenOnBoarding(setSelectedBoard: (id: stri
         setSelectedBoard(boardId); //Sets the selectedBoardId.value Svelte store, i.e. opens the boardscreen
         canExit = true;
         startBoardScreenOnBoarding(boardId, cardId, setSelectedCard, () => {setSelectedCard(""); setSelectedBoard("");});
-    }).onExit(() => {
+    }).onExit(async () => {
         // If the user exits the onboarding process before completing it
         if (!onboardingStepComplete)
         {
             info("Exiting onboarding");
             SaveLoadManager.getData().onboardingCompleted = true; // Even if the user exits the onboarding process prematurely, mark it as complete in the savefile to prevent it from starting automatically at the next startup
+            await SaveLoadManager.saveToDiskImmediately();
         }
     }).start();
 }
@@ -134,6 +135,7 @@ export async function startBoardScreenOnBoarding(currentBoardId: string, current
             info("Exiting onboarding");
             SaveLoadManager.getData().onboardingCompleted = true; // Even if the user exits the onboarding process prematurely, mark it as complete in the savefile to prevent it from starting automatically at the next startup
             await SaveLoadManager.getData().deleteBoard(currentBoardId, true); // Permanently delete the demo board created during onboarding
+            await SaveLoadManager.saveToDiskImmediately();
             returnToWelcomeScreen();
         }
     }).start();
@@ -171,6 +173,11 @@ export async function startCardDetailsScreenOnBoarding(currentBoardId: string)
         info("Exiting onboarding");
         SaveLoadManager.getData().onboardingCompleted = true;
         await SaveLoadManager.getData().deleteBoard(currentBoardId, true); // Permanently delete the demo board created during onboarding
+        // Both `onboardingCompleted = true` and `deleteBoard(...)` only schedule a debounced `saveToDisk()`.
+        // Flush immediately before `relaunch()`, otherwise the process exits before the debounce fires and
+        // Takma reloads with `onboardingCompleted: false` and the demo board still in `Takma.json` (while
+        // its background image folder was already deleted on disk by `deleteBoard`).
+        await SaveLoadManager.saveToDiskImmediately();
         canExit = true;
         await relaunch(); //Relaunch Takma. We could in theory also just refresh the front-end AKA webview using `location.reload()` or `returnToWelcomeScreen()`. However, if we do that the title bar and navbar get rendered on top of each other for some reason
     }).start();
