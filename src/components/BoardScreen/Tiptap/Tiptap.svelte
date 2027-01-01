@@ -1,5 +1,6 @@
 <script module lang="ts">
-    import {markInputRule} from '@tiptap/core';
+    import {Editor, markInputRule} from '@tiptap/core';
+    import {I18n} from "../../../scripts/I18n/I18n";
     import StarterKit from '@tiptap/starter-kit';
     import Bold from '@tiptap/extension-bold';
     import {CodeBlockLowlight} from "@tiptap/extension-code-block-lowlight";
@@ -413,11 +414,200 @@
             class: 'details',
         },
     });
+
+    interface SlashCommandDescriptor {
+        id: string;
+        label: () => string;
+        title: () => string;
+        /** Primary short slash command displayed as a muted hint in the menu (e.g. `/summary`). */
+        command: string;
+        /** Canonical English aliases matched alongside the localized label when typing `/query`. */
+        aliases: string[];
+        svg: string;
+        svgSuffix?: string;
+        headingOnly?: boolean;
+        /** Optional active check for button styling (only used on Heading). */
+        activeCheck?: (editor: Editor) => boolean;
+    }
+
+    const SLASH_SVG_HEADING = `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 64C0 46.3 14.3 32 32 32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 112 224 0 0-112-16 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 144 0 176 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-144-224 0 0 144 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-176L48 96 32 96C14.3 96 0 81.7 0 64z"></path></svg>`;
+
+    const SLASH_COMMANDS: SlashCommandDescriptor[] = [
+        {
+            id: 'heading',
+            label: () => I18n.t("heading"),
+            title: () => I18n.t("heading"),
+            command: '/heading, /h1–h6',
+            aliases: ['heading', 'h', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+            svg: SLASH_SVG_HEADING,
+            activeCheck: (ed) => ed.isActive('heading', { level: 1 }),
+        },
+        {
+            id: 'biggerHeading',
+            label: () => I18n.t("biggerHeading"),
+            title: () => I18n.t("biggerHeading"),
+            command: '/bigger',
+            aliases: ['bigger'],
+            svg: SLASH_SVG_HEADING,
+            svgSuffix: '+',
+            headingOnly: true,
+            activeCheck: (ed) => ed.isActive('heading', { level: 1 }),
+        },
+        {
+            id: 'smallerHeading',
+            label: () => I18n.t("smallerHeading"),
+            title: () => I18n.t("smallerHeading"),
+            command: '/smaller',
+            aliases: ['smaller'],
+            svg: SLASH_SVG_HEADING,
+            svgSuffix: '-',
+            headingOnly: true,
+            activeCheck: (ed) => ed.isActive('heading', { level: 1 }),
+        },
+        {
+            id: 'codeBlock',
+            label: () => I18n.t("codeBlock"),
+            title: () => I18n.t("codeBlock"),
+            command: '/code',
+            aliases: ['code', 'codeblock', 'pre', 'snippet'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 640 512" xmlns="http://www.w3.org/2000/svg"><path d="M392.8 1.2c-17-4.9-34.7 5-39.6 22l-128 448c-4.9 17 5 34.7 22 39.6s34.7-5 39.6-22l128-448c4.9-17-5-34.7-22-39.6zm80.6 120.1c-12.5 12.5-12.5 32.8 0 45.3L562.7 256l-89.4 89.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l112-112c12.5-12.5 12.5-32.8 0-45.3l-112-112c-12.5-12.5-32.8-12.5-45.3 0zm-306.7 0c-12.5-12.5-32.8-12.5-45.3 0l-112 112c-12.5 12.5-12.5 32.8 0 45.3l112 112c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256l89.4-89.4c12.5-12.5 12.5-32.8 0-45.3z"></path></svg>`,
+        },
+        {
+            id: 'quote',
+            label: () => I18n.t("quote"),
+            title: () => I18n.t("quote"),
+            command: '/quote',
+            aliases: ['quote', 'blockquote'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 216C0 149.7 53.7 96 120 96l8 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-8 0c-30.9 0-56 25.1-56 56l0 8 64 0c35.3 0 64 28.7 64 64l0 64c0 35.3-28.7 64-64 64l-64 0c-35.3 0-64-28.7-64-64l0-32 0-32 0-72zm256 0c0-66.3 53.7-120 120-120l8 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-8 0c-30.9 0-56 25.1-56 56l0 8 64 0c35.3 0 64 28.7 64 64l0 64c0 35.3-28.7 64-64 64l-64 0c-35.3 0-64-28.7-64-64l0-32 0-32 0-72z"></path></svg>`,
+        },
+        {
+            id: 'bulletList',
+            label: () => I18n.t("genericList"),
+            title: () => `${I18n.t("genericList")} (Ctrl + Shift + 8)`,
+            command: '/bullet',
+            aliases: ['bullet', 'ul', 'list', 'unordered', 'bullets'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M40 48C26.7 48 16 58.7 16 72l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24L40 48zM192 64c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L192 64zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-288 0zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-288 0zM16 232l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24l-48 0c-13.3 0-24 10.7-24 24zM40 368c-13.3 0-24 10.7-24 24l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24l-48 0z"></path></svg>`,
+        },
+        {
+            id: 'orderedList',
+            label: () => I18n.t("numberedList"),
+            title: () => `${I18n.t("numberedList")}  (Ctrl + Shift + 7)`,
+            command: '/numbered',
+            aliases: ['numbered', 'ol', 'ordered', 'numbers'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M61.77 401l17.5-20.15a19.92 19.92 0 0 0 5.07-14.19v-3.31C84.34 356 80.5 352 73 352H16a8 8 0 0 0-8 8v16a8 8 0 0 0 8 8h22.83a157.41 157.41 0 0 0-11 12.31l-5.61 7c-4 5.07-5.25 10.13-2.8 14.88l1.05 1.93c3 5.76 6.29 7.88 12.25 7.88h4.73c10.33 0 15.94 2.44 15.94 9.09 0 4.72-4.2 8.22-14.36 8.22a41.54 41.54 0 0 1-15.47-3.12c-6.49-3.88-11.74-3.5-15.6 3.12l-5.59 9.31c-3.72 6.13-3.19 11.72 2.63 15.94 7.71 4.69 20.38 9.44 37 9.44 34.16 0 48.5-22.75 48.5-44.12-.03-14.38-9.12-29.76-28.73-34.88zM496 224H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16v-32a16 16 0 0 0-16-16zm0-160H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16V80a16 16 0 0 0-16-16zm0 320H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16v-32a16 16 0 0 0-16-16zM16 160h64a8 8 0 0 0 8-8v-16a8 8 0 0 0-8-8H64V40a8 8 0 0 0-8-8H32a8 8 0 0 0-7.14 4.42l-8 16A8 8 0 0 0 24 64h8v64H16a8 8 0 0 0-8 8v16a8 8 0 0 0 8 8zm-3.91 160H80a8 8 0 0 0 8-8v-16a8 8 0 0 0-8-8H41.32c3.29-10.29 48.34-18.68 48.34-56.44 0-29.06-25-39.56-44.47-39.56-21.36 0-33.8 10-40.46 18.75-4.37 5.59-3 10.84 2.8 15.37l8.58 6.88c5.61 4.56 11 2.47 16.12-2.44a13.44 13.44 0 0 1 9.46-3.84c3.33 0 9.28 1.56 9.28 8.75C51 248.19 0 257.31 0 304.59v4C0 316 5.08 320 12.09 320z"></path></svg>`,
+        },
+        {
+            id: 'taskList',
+            label: () => I18n.t("taskList"),
+            title: () => `${I18n.t("taskList")} (Ctrl + Shift + 9)`,
+            command: '/task',
+            aliases: ['task', 'tasks', 'tasklist', 'todo', 'checkbox', 'checklist'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M152.1 38.2c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 113C-2.3 103.6-2.3 88.4 7 79s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zm0 160c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 273c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zM224 96c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zm0 160c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zM160 416c0-17.7 14.3-32 32-32l288 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-288 0c-17.7 0-32-14.3-32-32zM48 368a48 48 0 1 1 0 96 48 48 0 1 1 0-96z"></path></svg>`,
+        },
+        {
+            id: 'horizontalRule',
+            label: () => I18n.t("insertHorizontalLine"),
+            title: () => I18n.t("insertHorizontalLine"),
+            command: '/hr',
+            aliases: ['hr', 'line', 'divider', 'rule', 'horizontal'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 12.75a.75.75 0 0 1 .75-.75h18.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75Z"></path></svg>`,
+        },
+        {
+            id: 'imageUrl',
+            label: () => I18n.t("setImageUsingUrl"),
+            title: () => I18n.t("setImageUsingUrl"),
+            command: '/url',
+            aliases: ['url', 'image', 'img', 'imageurl', 'picture'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 96C0 60.7 28.7 32 64 32l384 0c35.3 0 64 28.7 64 64l0 320c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 96zM323.8 202.5c-4.5-6.6-11.9-10.5-19.8-10.5s-15.4 3.9-19.8 10.5l-87 127.6L170.7 297c-4.6-5.7-11.5-9-18.7-9s-14.2 3.3-18.7 9l-64 80c-5.8 7.2-6.9 17.1-2.9 25.4s12.4 13.6 21.6 13.6l96 0 32 0 208 0c8.9 0 17.1-4.9 21.2-12.8s3.6-17.4-1.4-24.7l-120-176zM112 192a48 48 0 1 0 0-96 48 48 0 1 0 0 96z"></path></svg>`,
+        },
+        {
+            id: 'imageFile',
+            label: () => I18n.t("setImageUsingFile"),
+            title: () => I18n.t("setImageUsingFile"),
+            command: '/file',
+            aliases: ['file', 'image', 'img', 'imagefile', 'upload', 'picture'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 384 512" xmlns="http://www.w3.org/2000/svg"><path d="M64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-288-128 0c-17.7 0-32-14.3-32-32L224 0 64 0zM256 0l0 128 128 0L256 0zM64 256a32 32 0 1 1 64 0 32 32 0 1 1 -64 0zm152 32c5.3 0 10.2 2.6 13.2 6.9l88 128c3.4 4.9 3.7 11.3 1 16.5s-8.2 8.6-14.2 8.6l-88 0-40 0-48 0-48 0c-5.8 0-11.1-3.1-13.9-8.1s-2.8-11.2 .2-16.1l48-80c2.9-4.8 8.1-7.8 13.7-7.8s10.8 2.9 13.7 7.8l12.8 21.4 48.3-70.2c3-4.3 7.9-6.9 13.2-6.9z"></path></svg>`,
+        },
+        {
+            id: 'table',
+            label: () => I18n.t("insertTable"),
+            title: () => I18n.t("insertTable"),
+            command: '/table',
+            aliases: ['table', 'grid'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M64 256l0-96 160 0 0 96L64 256zm0 64l160 0 0 96L64 416l0-96zm224 96l0-96 160 0 0 96-160 0zM448 256l-160 0 0-96 160 0 0 96zM64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-320c0-35.3-28.7-64-64-64L64 32z"></path></svg>`,
+        },
+        {
+            id: 'collapsibleSection',
+            label: () => I18n.t("collapsibleSection"),
+            title: () => I18n.t("collapsibleSection"),
+            command: '/summary',
+            aliases: ['summary', 'details', 'collapsible', 'collapse', 'toggle', 'spoiler', 'fold'],
+            svg: `<svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4 3.5L9 8.49955L4 13.5V3.5ZM21 19.9995V17.9995H3V19.9995H21ZM21 12.9995V10.9995H12V12.9995H21ZM21 5.99951V3.99951H12V5.99951H21Z"></path></svg>`,
+        },
+    ];
+
+    /**
+     * Extracts the inline slash command query when the cursor sits in a paragraph or heading
+     * containing only `/<query>` (no spaces or second slash, so Unix paths like `/home/user` don't
+     * trigger the menu). Returns `null` when no slash command is active.
+     */
+    function getSlashCommandContext(state: Editor['state']): { query: string; nodePos: number } | null {
+        const { selection } = state;
+        if (!selection.empty) return null;
+
+        const anchor = selection.$anchor;
+        const currentNode = anchor.parent;
+        if (currentNode.type.name !== 'paragraph' && currentNode.type.name !== 'heading') {
+            return null;
+        }
+
+        const match = currentNode.textContent.trim().match(/^\/([^\s/]*)$/);
+        if (!match) return null;
+
+        return {
+            query: match[1].toLowerCase(),
+            nodePos: anchor.before(anchor.depth),
+        };
+    }
+
+    /**
+     * Filters and ranks slash commands against `query` (matching canonical English aliases as well
+     * as the active localized label). Empty queries return the full toolbar in default order.
+     */
+    function getMatchingSlashCommands(query: string, headingActive: boolean): SlashCommandDescriptor[] {
+        const available = SLASH_COMMANDS.filter(cmd => !cmd.headingOnly || headingActive);
+        if (!query) {
+            return available;
+        }
+
+        const scored: Array<{ cmd: SlashCommandDescriptor; score: number }> = [];
+        for (const cmd of available) {
+            const label = cmd.label().toLowerCase();
+            let score = 0;
+
+            if (cmd.aliases.includes(query) || label === query) {
+                score = 3;
+            } else if (cmd.aliases.some(alias => alias.startsWith(query))) {
+                score = 2;
+            } else if (label.startsWith(query) || label.split(/\s+/).some(word => word.startsWith(query))) {
+                score = 1.5;
+            } else if (label.includes(query) || cmd.aliases.some(alias => alias.includes(query))) {
+                score = 1;
+            }
+
+            if (score > 0) {
+                scored.push({ cmd, score });
+            }
+        }
+
+        return scored
+            .sort((a, b) => b.score - a.score)
+            .map(entry => entry.cmd);
+    }
 </script>
 
 <script lang="ts">
     import {onDestroy, onMount, tick} from 'svelte';
-    import {Editor} from '@tiptap/core';
     import {BubbleMenu} from "@tiptap/extension-bubble-menu";
     import {TaskList} from "@tiptap/extension-task-list";
     import {TableCell} from "@tiptap/extension-table-cell";
@@ -427,7 +617,6 @@
     import {FloatingMenu} from "@tiptap/extension-floating-menu";
     import {Link} from "@tiptap/extension-link";
     import {selectedBoardId} from "../../../scripts/Stores.svelte.js";
-    import {I18n} from "../../../scripts/I18n/I18n";
     import {open as openDialog} from "@tauri-apps/plugin-dialog";
     import {TakmaLinkExtensionSvelte} from "../../../scripts/Tiptap/TakmaLinkExtension.svelte";
     import {Color} from "@tiptap/extension-color";
@@ -466,8 +655,72 @@
     let isLinkActive = $state(false);
     let isSelectionEmpty = $state(false);
     let isHeading = $state(false);
+    let slashQuery = $state("");
+    let selectedSlashIndex = $state(0);
+    let filteredSlashCommands = $derived(getMatchingSlashCommands(slashQuery, isHeading));
+    let dismissedSlashPos: number | null = null;
+    let lastSlashText = "";
     let isDestroyed = false;
     let transactionSyncScheduled = false;
+
+    // Roll the 1-in-10 inline slash command tip once per empty paragraph position so the placeholder
+    // stays steady across ProseMirror transactions/keystrokes instead of flickering randomly.
+    let lastPlaceholderPos: number | null = null;
+    let emptyLinePlaceholder = "";
+
+    // Keep the keyboard-selected slash command scrolled into view if the menu scrolls on small viewports.
+    $effect(() => {
+        void selectedSlashIndex;
+        void filteredSlashCommands.length;
+        floatingMenuElement?.querySelector<HTMLElement>('.slash-selected')?.scrollIntoView({ block: 'nearest' });
+    });
+
+    function executeSlashCommand(cmdId: string, query: string): void {
+        switch (cmdId) {
+            case 'heading': {
+                const levelMatch = query.match(/^h([1-6])$/);
+                const level = (levelMatch ? Number(levelMatch[1]) : 1) as 1 | 2 | 3 | 4 | 5 | 6;
+                runCommandAndRemoveSlash(chain => chain.toggleHeading({ level }));
+                break;
+            }
+            case 'biggerHeading':
+                adjustHeading(1, true);
+                break;
+            case 'smallerHeading':
+                adjustHeading(-1, true);
+                break;
+            case 'codeBlock':
+                runCommandAndRemoveSlash(chain => chain.toggleCodeBlock());
+                break;
+            case 'quote':
+                runCommandAndRemoveSlash(chain => chain.toggleBlockquote());
+                break;
+            case 'bulletList':
+                runCommandAndRemoveSlash(chain => chain.toggleBulletList());
+                break;
+            case 'orderedList':
+                runCommandAndRemoveSlash(chain => chain.toggleOrderedList());
+                break;
+            case 'taskList':
+                runCommandAndRemoveSlash(chain => chain.toggleTaskList());
+                break;
+            case 'horizontalRule':
+                runCommandAndRemoveSlash(chain => chain.setHorizontalRule());
+                break;
+            case 'imageUrl':
+                handleInsertImageUrl();
+                break;
+            case 'imageFile':
+                void handleInsertImageFile();
+                break;
+            case 'table':
+                runCommandAndRemoveSlash(chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }));
+                break;
+            case 'collapsibleSection':
+                runCommandAndRemoveSlash(chain => chain.setDetails());
+                break;
+        }
+    }
 
     let colorUpdateRafId: number | null = null;
     let pendingColor: string | null = null;
@@ -516,6 +769,52 @@
                 attributes: {
                     spellcheck: "false"
                 },
+                handleKeyDown(view, event) {
+                    const ctx = getSlashCommandContext(view.state);
+                    if (!ctx || dismissedSlashPos === ctx.nodePos) {
+                        return false;
+                    }
+
+                    const headingActive = view.state.selection.$anchor.parent.type.name === 'heading';
+                    const matches = getMatchingSlashCommands(ctx.query, headingActive);
+                    if (matches.length === 0) {
+                        return false;
+                    }
+
+                    if (event.key === 'Tab' && !event.shiftKey) {
+                        event.preventDefault();
+                        const target = matches[Math.min(selectedSlashIndex, matches.length - 1)];
+                        executeSlashCommand(target.id, ctx.query);
+                        return true;
+                    }
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        const target = matches[Math.min(selectedSlashIndex, matches.length - 1)];
+                        executeSlashCommand(target.id, ctx.query);
+                        return true;
+                    }
+                    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        selectedSlashIndex = (selectedSlashIndex + 1) % matches.length;
+                        return true;
+                    }
+                    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        selectedSlashIndex = (selectedSlashIndex - 1 + matches.length) % matches.length;
+                        return true;
+                    }
+                    if (event.key === 'Escape') {
+                        // Dismiss only the slash menu and stop propagation so CardDetails stays open.
+                        // `FloatingMenu` skips `shouldShow` when a transaction has no doc/selection change,
+                        // so pass its `'hide'` meta command to hide it immediately.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        dismissedSlashPos = ctx.nodePos;
+                        view.dispatch(view.state.tr.setMeta('floatingMenu', 'hide'));
+                        return true;
+                    }
+                    return false;
+                },
                 handleClickOn(view, pos, node, nodePos, event, direct) {
                     const targetElement = event.target as HTMLElement;
 
@@ -539,31 +838,26 @@
                         placement: "top-start"
                     },
                 }),
-                // Floating menu, for actions on empty lines
+                // Floating menu, for slash commands on a line starting with `/`
                 FloatingMenu.extend({
                     addOptions() {
                         return {
                             ...this.parent?.(),
-                            placement: 'top-start',
-                            shouldShow: ({ editor, view, state }) => {
-                                const { selection } = state;
-                                const anchor = selection.$anchor;
-
-                                const currentNode = anchor.parent;
-
-                                if (currentNode.type.name !== 'paragraph' && currentNode.type.name !== 'heading') {
+                            shouldShow: ({ state }) => {
+                                const ctx = getSlashCommandContext(state);
+                                if (!ctx || dismissedSlashPos === ctx.nodePos) {
                                     return false;
                                 }
-
-                                const nodeText = currentNode.textContent;
-
-                                // Only show if the line contains only '/' (with optional whitespace)
-                                return nodeText.trim() === '/';
+                                const headingActive = state.selection.$anchor.parent.type.name === 'heading';
+                                return getMatchingSlashCommands(ctx.query, headingActive).length > 0;
                             },
                         };
                     },
                 }).configure({
                     element: floatingMenuElement,
+                    options: {
+                        placement: 'bottom-start',
+                    },
                 }),
                 Markdown.configure({
                     // Use a dedicated Marked instance per editor (instead of mutating the global `marked` singleton)
@@ -652,14 +946,35 @@
                 DetailsContent,
                 DetailsSummary,
                 Placeholder.configure({
-                    placeholder: ({ editor }) => {
+                    placeholder: ({ editor, pos }) => {
                         // Use O(1) ProseMirror `editor.isEmpty` instead of `editor.getMarkdown() === ""`;
                         // Placeholder runs on every transaction, so serializing Markdown here caused heavy typing lag.
-                        return editor.isEmpty ? I18n.t("addDetailedDescriptionMarkdown") : I18n.t("typeSlashForCommands");
+                        if (editor.isEmpty) {
+                            return I18n.t("addDetailedDescriptionMarkdown");
+                        }
+                        if (pos !== lastPlaceholderPos || !emptyLinePlaceholder) {
+                            lastPlaceholderPos = pos;
+                            emptyLinePlaceholder = Math.random() < 0.1
+                                ? I18n.t("typeSlashCommandTip")
+                                : I18n.t("typeSlashForCommands");
+                        }
+                        return emptyLinePlaceholder;
                     },
                 }),
             ],
             onTransaction: () => {
+                // Re-enable the slash menu as soon as the user moves to another paragraph or edits the slash text.
+                if (editor) {
+                    const ctx = getSlashCommandContext(editor.state);
+                    const currentSlashText = ctx ? `/${ctx.query}` : "";
+                    if (!ctx || ctx.nodePos !== dismissedSlashPos || currentSlashText !== lastSlashText) {
+                        if (dismissedSlashPos !== null && (!ctx || ctx.nodePos !== dismissedSlashPos || currentSlashText !== lastSlashText)) {
+                            dismissedSlashPos = null;
+                        }
+                    }
+                    lastSlashText = currentSlashText;
+                }
+
                 // Defer state updates to after Svelte finishes its current reactive batch, coalescing
                 // multiple transactions within the same tick into a single pass.
                 // When clicking a TakmaLink, the selectedCardId $state change triggers a synchronous
@@ -679,6 +994,11 @@
                     isLinkActive = editor?.isActive('link') ?? false;
                     isSelectionEmpty = editor?.state.selection.empty ?? false;
                     isHeading = editor?.isActive('heading') ?? false;
+                    const nextSlashQuery = editor ? (getSlashCommandContext(editor.state)?.query ?? "") : "";
+                    if (nextSlashQuery !== slashQuery) {
+                        slashQuery = nextSlashQuery;
+                        selectedSlashIndex = 0;
+                    }
                 });
             },
             onUpdate: ({editor}) => {
@@ -741,31 +1061,24 @@
     }
 
     /**
-     * Removes the '/' character from the current line if it exists, then runs the provided command.
-     * This is used when the floating menu is triggered by typing '/'.
+     * Removes the active `/<command>` text from the current line if present, then runs the
+     * provided command inside the same ProseMirror chain so Ctrl+Z undoes both as one step.
      */
     const runCommandAndRemoveSlash = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
         if (!editor) return;
-        
+
         const { state } = editor;
-        const { selection } = state;
-        const anchor = selection.$anchor;
+        const anchor = state.selection.$anchor;
         const currentNode = anchor.parent;
-        
-        if (currentNode.textContent.trim() === '/') {
-            // Select the entire node content and delete it
+        const chain = editor.chain().focus();
+
+        if (currentNode.textContent.trim().startsWith('/')) {
             const nodeStart = anchor.start(anchor.depth);
             const nodeEnd = anchor.end(anchor.depth);
-            
-            // Delete the entire content of the node (which is just '/')
-            editor.chain()
-                .focus()
-                .setTextSelection({ from: nodeStart, to: nodeEnd })
-                .deleteSelection()
-                .run();
+            chain.deleteRange({ from: nodeStart, to: nodeEnd });
         }
-        
-        command(editor.chain().focus()).run();
+
+        command(chain).run();
     }
 
     const setLink = () => {
@@ -803,9 +1116,10 @@
      *
      * @param value The amount to adjust the heading level by. Positive decreases level number (increasing the size of the heading), negative increases level number (decreasing the size of the heading).
      */
-    function adjustHeading(value: number)
+    function adjustHeading(value: number, removeSlash: boolean = false)
     {
-        runCommand(chain =>
+        const runner = removeSlash ? runCommandAndRemoveSlash : runCommand;
+        runner(chain =>
             chain.command(({ state, commands }) => {
                 const { $from: from } = state.selection
                 const node = from.node()
@@ -1070,107 +1384,27 @@ ${contentText}
 {/if}
 
 <!-- Floating Menu -->
-<!-- Shown on empty lines -->
+<!-- Shown as a labeled command palette when typing `/` or an inline `/command` (e.g. `/summary`) -->
 <div bind:this={floatingMenuElement} class="floating-menu">
     {#if editor && editable}
-        {#if !isHeading}
+        {#each filteredSlashCommands as cmd, idx (cmd.id)}
             <button
-                    onclick={() => runCommandAndRemoveSlash(chain => chain.toggleHeading({ level: 1 }))}
-                    class:active={editor.isActive('heading', { level: 1 })}
+                    onmousedown={(e) => e.preventDefault()}
+                    onclick={() => executeSlashCommand(cmd.id, slashQuery)}
+                    onmouseenter={() => selectedSlashIndex = idx}
+                    class:active={cmd.activeCheck?.(editor) ?? false}
+                    class:slash-selected={idx === Math.min(selectedSlashIndex, filteredSlashCommands.length - 1)}
                     class="menu-button"
-                        title={I18n.t("heading")}
+                    title={cmd.title()}
             >
-                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 64C0 46.3 14.3 32 32 32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 112 224 0 0-112-16 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 144 0 176 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-144-224 0 0 144 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-176L48 96 32 96C14.3 96 0 81.7 0 64z"></path></svg>
+                {@html cmd.svg}{#if cmd.svgSuffix}{cmd.svgSuffix}{/if}
+                <span class="slash-command-label">{cmd.label()}</span>
+                <span class="slash-command-hint">{cmd.command}</span>
+                {#if idx === Math.min(selectedSlashIndex, filteredSlashCommands.length - 1)}
+                    <kbd class="slash-key-hint" aria-hidden="true">Tab</kbd>
+                {/if}
             </button>
-        {:else}
-            <button
-                    onclick={() => runCommandAndRemoveSlash(chain => chain.toggleHeading({ level: 1 }))}
-                    class:active={editor.isActive('heading', { level: 1 })}
-                    class="menu-button"
-                    title={I18n.t("heading")}
-            >
-                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 64C0 46.3 14.3 32 32 32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 112 224 0 0-112-16 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 144 0 176 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-144-224 0 0 144 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-176L48 96 32 96C14.3 96 0 81.7 0 64z"></path></svg>
-            </button>
-            <button
-                    onclick={() => adjustHeading(1)}
-                    class:active={editor.isActive('heading', { level: 1 })}
-                    class="menu-button"
-                    title={I18n.t("smallerHeading")}
-            >
-                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 64C0 46.3 14.3 32 32 32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 112 224 0 0-112-16 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 144 0 176 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-144-224 0 0 144 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-176L48 96 32 96C14.3 96 0 81.7 0 64z"></path></svg>+
-            </button>
-            <button
-                    onclick={() => adjustHeading(-1)}
-                    class:active={editor.isActive('heading', { level: 1 })}
-                    class="menu-button"
-                    title={I18n.t("biggerHeading")}
-            >
-                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 64C0 46.3 14.3 32 32 32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 112 224 0 0-112-16 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 144 0 176 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-144-224 0 0 144 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-176L48 96 32 96C14.3 96 0 81.7 0 64z"></path></svg>-
-            </button>
-        {/if}
-
-        <button
-                onclick={() => runCommandAndRemoveSlash(chain => chain.toggleCodeBlock())}
-                class="menu-button"
-                title={I18n.t("codeBlock")}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 640 512" xmlns="http://www.w3.org/2000/svg"><path d="M392.8 1.2c-17-4.9-34.7 5-39.6 22l-128 448c-4.9 17 5 34.7 22 39.6s34.7-5 39.6-22l128-448c4.9-17-5-34.7-22-39.6zm80.6 120.1c-12.5 12.5-12.5 32.8 0 45.3L562.7 256l-89.4 89.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l112-112c12.5-12.5 12.5-32.8 0-45.3l-112-112c-12.5-12.5-32.8-12.5-45.3 0zm-306.7 0c-12.5-12.5-32.8-12.5-45.3 0l-112 112c-12.5 12.5-12.5 32.8 0 45.3l112 112c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256l89.4-89.4c12.5-12.5 12.5-32.8 0-45.3z"></path></svg>
-        </button>
-        <button
-                onclick={() => runCommandAndRemoveSlash(chain => chain.toggleBlockquote())}
-                class="menu-button"
-                title={I18n.t("quote")}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 216C0 149.7 53.7 96 120 96l8 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-8 0c-30.9 0-56 25.1-56 56l0 8 64 0c35.3 0 64 28.7 64 64l0 64c0 35.3-28.7 64-64 64l-64 0c-35.3 0-64-28.7-64-64l0-32 0-32 0-72zm256 0c0-66.3 53.7-120 120-120l8 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-8 0c-30.9 0-56 25.1-56 56l0 8 64 0c35.3 0 64 28.7 64 64l0 64c0 35.3-28.7 64-64 64l-64 0c-35.3 0-64-28.7-64-64l0-32 0-32 0-72z"></path></svg>
-        </button>
-        <button
-                onclick={() => runCommandAndRemoveSlash(chain => chain.toggleBulletList())}
-                class="menu-button"
-                title={`${I18n.t("genericList")} (Ctrl + Shift + 8)`}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M40 48C26.7 48 16 58.7 16 72l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24L40 48zM192 64c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L192 64zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-288 0zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l288 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-288 0zM16 232l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24l-48 0c-13.3 0-24 10.7-24 24zM40 368c-13.3 0-24 10.7-24 24l0 48c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24l0-48c0-13.3-10.7-24-24-24l-48 0z"></path></svg>
-        </button>
-        <button
-                onclick={() => runCommandAndRemoveSlash(chain => chain.toggleOrderedList())}
-                class="menu-button"
-                title={`${I18n.t("numberedList")}  (Ctrl + Shift + 7)`}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M61.77 401l17.5-20.15a19.92 19.92 0 0 0 5.07-14.19v-3.31C84.34 356 80.5 352 73 352H16a8 8 0 0 0-8 8v16a8 8 0 0 0 8 8h22.83a157.41 157.41 0 0 0-11 12.31l-5.61 7c-4 5.07-5.25 10.13-2.8 14.88l1.05 1.93c3 5.76 6.29 7.88 12.25 7.88h4.73c10.33 0 15.94 2.44 15.94 9.09 0 4.72-4.2 8.22-14.36 8.22a41.54 41.54 0 0 1-15.47-3.12c-6.49-3.88-11.74-3.5-15.6 3.12l-5.59 9.31c-3.72 6.13-3.19 11.72 2.63 15.94 7.71 4.69 20.38 9.44 37 9.44 34.16 0 48.5-22.75 48.5-44.12-.03-14.38-9.12-29.76-28.73-34.88zM496 224H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16v-32a16 16 0 0 0-16-16zm0-160H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16V80a16 16 0 0 0-16-16zm0 320H176a16 16 0 0 0-16 16v32a16 16 0 0 0 16 16h320a16 16 0 0 0 16-16v-32a16 16 0 0 0-16-16zM16 160h64a8 8 0 0 0 8-8v-16a8 8 0 0 0-8-8H64V40a8 8 0 0 0-8-8H32a8 8 0 0 0-7.14 4.42l-8 16A8 8 0 0 0 24 64h8v64H16a8 8 0 0 0-8 8v16a8 8 0 0 0 8 8zm-3.91 160H80a8 8 0 0 0 8-8v-16a8 8 0 0 0-8-8H41.32c3.29-10.29 48.34-18.68 48.34-56.44 0-29.06-25-39.56-44.47-39.56-21.36 0-33.8 10-40.46 18.75-4.37 5.59-3 10.84 2.8 15.37l8.58 6.88c5.61 4.56 11 2.47 16.12-2.44a13.44 13.44 0 0 1 9.46-3.84c3.33 0 9.28 1.56 9.28 8.75C51 248.19 0 257.31 0 304.59v4C0 316 5.08 320 12.09 320z"></path></svg>
-        </button>
-        <button
-                onclick={() => runCommandAndRemoveSlash(chain => chain.setHorizontalRule())}
-                class="menu-button"
-                title={I18n.t("insertHorizontalLine")}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 12.75a.75.75 0 0 1 .75-.75h18.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75Z"></path></svg>
-        </button>
-        <button
-                onclick={handleInsertImageUrl}
-                class="menu-button"
-                title={I18n.t("setImageUsingUrl")}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 96C0 60.7 28.7 32 64 32l384 0c35.3 0 64 28.7 64 64l0 320c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 96zM323.8 202.5c-4.5-6.6-11.9-10.5-19.8-10.5s-15.4 3.9-19.8 10.5l-87 127.6L170.7 297c-4.6-5.7-11.5-9-18.7-9s-14.2 3.3-18.7 9l-64 80c-5.8 7.2-6.9 17.1-2.9 25.4s12.4 13.6 21.6 13.6l96 0 32 0 208 0c8.9 0 17.1-4.9 21.2-12.8s3.6-17.4-1.4-24.7l-120-176zM112 192a48 48 0 1 0 0-96 48 48 0 1 0 0 96z"></path></svg>
-        </button>
-        <button
-                onclick={handleInsertImageFile}
-                class="menu-button"
-                title={I18n.t("setImageUsingFile")}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 384 512" xmlns="http://www.w3.org/2000/svg"><path d="M64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-288-128 0c-17.7 0-32-14.3-32-32L224 0 64 0zM256 0l0 128 128 0L256 0zM64 256a32 32 0 1 1 64 0 32 32 0 1 1 -64 0zm152 32c5.3 0 10.2 2.6 13.2 6.9l88 128c3.4 4.9 3.7 11.3 1 16.5s-8.2 8.6-14.2 8.6l-88 0-40 0-48 0-48 0c-5.8 0-11.1-3.1-13.9-8.1s-2.8-11.2 .2-16.1l48-80c2.9-4.8 8.1-7.8 13.7-7.8s10.8 2.9 13.7 7.8l12.8 21.4 48.3-70.2c3-4.3 7.9-6.9 13.2-6.9z"></path></svg>
-        </button>
-        <button
-                onclick={() => runCommandAndRemoveSlash(chain => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))}
-                class="menu-button"
-                title={I18n.t("insertTable")}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M64 256l0-96 160 0 0 96L64 256zm0 64l160 0 0 96L64 416l0-96zm224 96l0-96 160 0 0 96-160 0zM448 256l-160 0 0-96 160 0 0 96zM64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-320c0-35.3-28.7-64-64-64L64 32z"></path></svg>
-        </button>
-        <button onclick={() => runCommandAndRemoveSlash(chain => chain.setDetails())}
-                class="menu-button"
-                title={I18n.t("collapsibleSection")}
-        >
-            <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4 3.5L9 8.49955L4 13.5V3.5ZM21 19.9995V17.9995H3V19.9995H21ZM21 12.9995V10.9995H12V12.9995H21ZM21 5.99951V3.99951H12V5.99951H21Z"></path></svg>
-        </button>
+        {/each}
     {/if}
 </div>
 
@@ -1233,7 +1467,7 @@ ${contentText}
                         onclick={() => adjustHeading(1)}
                         class:active={editor.isActive('heading', { level: 1 })}
                         class="menu-button"
-                        title={I18n.t("smallerHeading")}
+                        title={I18n.t("biggerHeading")}
                 >
                     <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 64C0 46.3 14.3 32 32 32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 112 224 0 0-112-16 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 144 0 176 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-144-224 0 0 144 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-176L48 96 32 96C14.3 96 0 81.7 0 64z"></path></svg>+
                 </button>
@@ -1241,7 +1475,7 @@ ${contentText}
                         onclick={() => adjustHeading(-1)}
                         class:active={editor.isActive('heading', { level: 1 })}
                         class="menu-button"
-                        title={I18n.t("biggerHeading")}
+                        title={I18n.t("smallerHeading")}
                 >
                     <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 448 512" xmlns="http://www.w3.org/2000/svg"><path d="M0 64C0 46.3 14.3 32 32 32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 112 224 0 0-112-16 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l48 0 48 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-16 0 0 144 0 176 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-144-224 0 0 144 16 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-48 0-48 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l16 0 0-176L48 96 32 96C14.3 96 0 81.7 0 64z"></path></svg>-
                 </button>
@@ -1363,8 +1597,36 @@ ${contentText}
         z-index: 1;
     }
 
+    .floating-menu {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        min-width: 17em;
+        max-width: 26em;
+        max-height: 22em;
+        overflow-y: auto;
+        gap: 0.1em;
+        z-index: 10;
+    }
+
+    .floating-menu .menu-button {
+        width: 100%;
+        margin: 0;
+        padding: 0.35rem 0.6rem;
+        /* Disable the background fade so row selection and the conditional Tab badge snap in lockstep. */
+        transition: none;
+    }
+
+    .slash-command-hint {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.8em;
+        color: var(--unselected-button);
+        margin-left: 0.75em;
+    }
+
     .menu-button {
         display: flex;
+        align-items: center;
+        gap: 0.45em;
         background: none;
         border: none;
         color: var(--main-text);
@@ -1378,8 +1640,24 @@ ${contentText}
         align-content: center;
     }
 
-    .menu-button:hover {
+    .bubble-menu .menu-button:hover,
+    .floating-menu .menu-button.slash-selected {
         background-color: var(--border);
+    }
+
+    .slash-command-label {
+        flex: 1;
+        text-align: left;
+    }
+
+    .slash-key-hint {
+        font-family: inherit;
+        font-size: 0.75em;
+        padding: 0.05em 0.4em;
+        border-radius: 3px;
+        border: 1px solid var(--unselected-button);
+        color: var(--unselected-button);
+        margin-left: 0.35em;
     }
 
     .menu-button.active {
@@ -1391,9 +1669,10 @@ ${contentText}
         cursor: not-allowed;
     }
 
-    .menu-button svg {
+    .menu-button :global(svg) {
         width: 1.25em;
         height: 1.25em;
+        flex-shrink: 0;
     }
 
     /* Tiptap editor content styling */
@@ -1505,6 +1784,43 @@ ${contentText}
 
     :global(summary::marker) {
         content: none;
+    }
+
+    /* Tiptap TaskList renders `<ul data-type="taskList"><li><label><input type="checkbox"></label><div><p>...</p></div></li></ul>`.
+       Without flex layout and list-style reset, checkboxes show bullet markers and push text onto the next line. */
+    .editor-content :global(ul[data-type="taskList"]) {
+        list-style: none;
+        padding-left: 0;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] li) {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.45em;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] li > label) {
+        flex: 0 0 auto;
+        user-select: none;
+        margin-top: 0.15em;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] li > div) {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] li > div > p) {
+        margin: 0;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] input[type="checkbox"]) {
+        cursor: pointer;
+        accent-color: var(--accent);
+    }
+
+    .editor-content :global(ul[data-type="taskList"] ul[data-type="taskList"]) {
+        padding-left: 1.5em;
     }
 
     .menu-color-picker {

@@ -161,6 +161,7 @@ export default interface Translation
     quote: string;
     genericList: string;
     numberedList: string;
+    taskList: string;
     createLink: string;
     insertImage: string;
     importImage: string;
@@ -222,6 +223,7 @@ export default interface Translation
     hideArchivedCards: string;
     noResultsFound: string;
     typeSlashForCommands: string;
+    typeSlashCommandTip: string;
     openInNewWindow: string;
     readOnly: string;
     cardIsReadOnly: string;
