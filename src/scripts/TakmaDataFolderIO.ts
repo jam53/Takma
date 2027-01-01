@@ -204,3 +204,9 @@ function trimLongFilename(filename: string): string
  * All image file extensions that we can display with `<img src="">`
  */
 export let imageExtensions: string[] = ["jpg", "jpeg", "jpe", "jif", "jfif", "jfi", "png", "gif", "webp", "tiff", "tif", "psd", "raw", "nef", "arw", "cr2", "nrw", "k25", "bmp", "dib", "heif", "heic", "ind", "indd", "indt", "jp2", "j2k", "jpf", "jpx", "jpm", "mj2", "ai", "eps", "apng", "avif", "pjpeg", "pjp", "ico", "cur"];
+
+/**
+ * Video file extensions that we attempt to extract preview thumbnails from via `<video>`.
+ * Unsupported containers/codecs on the current OS gracefully fall back to the file extension badge.
+ */
+export const videoExtensions: string[] = ["mp4", "m4v", "webm", "mov", "mkv", "ogv", "avi", "wmv", "flv", "3gp", "mts", "m2ts"];

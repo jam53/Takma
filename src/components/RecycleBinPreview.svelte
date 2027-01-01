@@ -4,8 +4,8 @@
     import {I18n} from "../scripts/I18n/I18n";
     import {SaveLoadManager} from "../scripts/SaveLoad/SaveLoadManager";
     import type {Card, Label, TrashedItem} from "../scripts/Board";
-    import {imageExtensions} from "../scripts/TakmaDataFolderIO";
-    import {getThumbnail} from "../scripts/ThumbnailGenerator";
+    import {imageExtensions, videoExtensions} from "../scripts/TakmaDataFolderIO";
+    import {getThumbnail, getVideoThumbnail} from "../scripts/ThumbnailGenerator";
     import {convertFileSrc} from "@tauri-apps/api/core";
     import {join} from "@tauri-apps/api/path";
     import {exists} from "@tauri-apps/plugin-fs";
@@ -242,24 +242,35 @@
         }
     }
 
-    async function loadAttachmentPreview(relativePath: string): Promise<{existsOnDisk: boolean; isImage: boolean; src: string}>
+    async function loadAttachmentPreview(relativePath: string): Promise<{existsOnDisk: boolean; isImage: boolean; isVideo: boolean; src: string}>
     {
-        if (!relativePath) return {existsOnDisk: false, isImage: false, src: ""};
+        if (!relativePath) return {existsOnDisk: false, isImage: false, isVideo: false, src: ""};
         try
         {
             const fullPath = await join(SaveLoadManager.getSaveDirectoryPath(), relativePath);
             const fileExists = await exists(fullPath);
             const ext = relativePath.getFileExtension().toLowerCase();
             const isImage = imageExtensions.includes(ext);
+            const isVideo = !isImage && videoExtensions.includes(ext);
+            let src = "";
+            if (fileExists && isImage)
+            {
+                src = convertFileSrc(fullPath);
+            }
+            else if (fileExists && isVideo)
+            {
+                src = (await getVideoThumbnail(relativePath, 600)) ?? "";
+            }
             return {
                 existsOnDisk: fileExists,
                 isImage,
-                src: fileExists && isImage ? convertFileSrc(fullPath) : "",
+                isVideo,
+                src,
             };
         }
         catch
         {
-            return {existsOnDisk: false, isImage: false, src: ""};
+            return {existsOnDisk: false, isImage: false, isVideo: false, src: ""};
         }
     }
 
@@ -431,8 +442,15 @@
                 {:else if item.type === "attachment"}
                     {#await loadAttachmentPreview(item.filePath) then att}
                         <div class="attachmentPreviewBox">
-                            {#if att.existsOnDisk && att.isImage && att.src}
-                                <img class="attachmentImagePreview" src={att.src} alt={item.fileName} />
+                            {#if att.existsOnDisk && (att.isImage || att.isVideo) && att.src}
+                                <div class="attachmentMediaWrapper">
+                                    <img class="attachmentImagePreview" src={att.src} alt={item.fileName} />
+                                    {#if att.isVideo}
+                                        <span class="videoPlayBadge" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+                                        </span>
+                                    {/if}
+                                </div>
                             {:else}
                                 <div class="attachmentFileBadge">
                                     {item.filePath.getFileExtension().toUpperCase() || "FILE"}
@@ -803,11 +821,39 @@
         border-radius: 6px;
     }
 
+    .attachmentMediaWrapper {
+        position: relative;
+        display: inline-flex;
+        max-width: 100%;
+    }
+
     .attachmentImagePreview {
         max-width: 100%;
         max-height: 22em;
         border-radius: 6px;
         object-fit: contain;
+    }
+
+    .videoPlayBadge {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 3em;
+        height: 3em;
+        border-radius: 50%;
+        background-color: rgba(0, 0, 0, 0.58);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+    }
+
+    .videoPlayBadge svg {
+        width: 1.5em;
+        height: 1.5em;
+        margin-left: 2px;
     }
 
     .attachmentFileBadge {

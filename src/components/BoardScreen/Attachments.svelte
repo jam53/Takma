@@ -1,12 +1,12 @@
 <script lang="ts">
-    import {imageExtensions} from "../../scripts/TakmaDataFolderIO";
+    import {imageExtensions, videoExtensions} from "../../scripts/TakmaDataFolderIO";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
     import {exists} from "@tauri-apps/plugin-fs";
     import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
     import {toast} from "svelte-sonner";
     import {I18n} from "../../scripts/I18n/I18n";
-    import {getThumbnail} from "../../scripts/ThumbnailGenerator";
+    import {getCachedThumbnail, getThumbnail, getVideoThumbnail} from "../../scripts/ThumbnailGenerator";
     import {join} from "@tauri-apps/api/path";
     import {mount} from "svelte";
     import PopupWindow from "../PopupWindow.svelte";
@@ -134,6 +134,27 @@
                         {:then imgSrc}
                             <img src={imgSrc} />
                         {/await}
+                    {:else if videoExtensions.includes(attachment.getFileExtension().toLowerCase())}
+                        {@const cachedVideoThumb = getCachedThumbnail(attachment, 224)}
+                        {#if cachedVideoThumb}
+                            <img src={cachedVideoThumb} />
+                            <span class="videoPlayBadge" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+                            </span>
+                        {:else}
+                            {#await getVideoThumbnail(attachment, 224)}
+                                <span class="loader"></span>
+                            {:then videoThumbSrc}
+                                {#if videoThumbSrc}
+                                    <img src={videoThumbSrc} />
+                                    <span class="videoPlayBadge" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+                                    </span>
+                                {:else}
+                                    {attachment.getFileExtension()}
+                                {/if}
+                            {/await}
+                        {/if}
                     {:else}
                         {attachment.getFileExtension()}
                     {/if}
@@ -228,6 +249,8 @@
     }
 
     .preview {
+        position: relative;
+        overflow: hidden;
         height: 100%;
         width: 7em;
         border-radius: inherit;
@@ -253,8 +276,37 @@
         transition: inherit;
     }
 
-    .preview img:hover {
+    .preview:hover img {
         filter: brightness(80%);
+    }
+
+    .videoPlayBadge {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 2.1em;
+        height: 2.1em;
+        border-radius: 50%;
+        background-color: rgba(0, 0, 0, 0.58);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        transition: background-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .videoPlayBadge svg {
+        width: 1.15em;
+        height: 1.15em;
+        /* Shift 1px right so the triangle looks optically centered inside the circle. */
+        margin-left: 1px;
+    }
+
+    .preview:hover .videoPlayBadge {
+        background-color: rgba(0, 0, 0, 0.78);
+        transform: translate(-50%, -50%) scale(1.06);
     }
 
     .titleAndActionsHolder {
