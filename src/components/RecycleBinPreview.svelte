@@ -443,7 +443,11 @@
                     {#await loadAttachmentPreview(item.filePath) then att}
                         <div class="attachmentPreviewBox">
                             {#if att.existsOnDisk && (att.isImage || att.isVideo) && att.src}
-                                <div class="attachmentMediaWrapper">
+                                <div
+                                    class="attachmentMediaWrapper clickable"
+                                    title={I18n.t("openWithDefaultApplication")}
+                                    onclick={() => openAttachmentFile(item.filePath)}
+                                >
                                     <img class="attachmentImagePreview" src={att.src} alt={item.fileName} />
                                     {#if att.isVideo}
                                         <span class="videoPlayBadge" aria-hidden="true">
@@ -452,7 +456,12 @@
                                     {/if}
                                 </div>
                             {:else}
-                                <div class="attachmentFileBadge">
+                                <div
+                                    class="attachmentFileBadge"
+                                    class:clickable={att.existsOnDisk}
+                                    title={att.existsOnDisk ? I18n.t("openWithDefaultApplication") : undefined}
+                                    onclick={() => att.existsOnDisk && openAttachmentFile(item.filePath)}
+                                >
                                     {item.filePath.getFileExtension().toUpperCase() || "FILE"}
                                 </div>
                             {/if}
@@ -827,11 +836,20 @@
         max-width: 100%;
     }
 
+    .attachmentMediaWrapper.clickable {
+        cursor: pointer;
+    }
+
     .attachmentImagePreview {
         max-width: 100%;
         max-height: 22em;
         border-radius: 6px;
         object-fit: contain;
+        transition: filter 0.2s ease;
+    }
+
+    .attachmentMediaWrapper.clickable:hover .attachmentImagePreview {
+        filter: brightness(85%);
     }
 
     .videoPlayBadge {
@@ -848,6 +866,12 @@
         align-items: center;
         justify-content: center;
         pointer-events: none;
+        transition: background-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .attachmentMediaWrapper.clickable:hover .videoPlayBadge {
+        background-color: rgba(0, 0, 0, 0.78);
+        transform: translate(-50%, -50%) scale(1.06);
     }
 
     .videoPlayBadge svg {
@@ -867,6 +891,15 @@
         font-weight: 700;
         font-size: 0.95em;
         color: var(--unselected-button);
+        transition: background-color 0.2s ease;
+    }
+
+    .attachmentFileBadge.clickable {
+        cursor: pointer;
+    }
+
+    .attachmentFileBadge.clickable:hover {
+        background-color: rgba(var(--main-text-rgb-values), 0.16);
     }
 
     .attachmentFileInfo {
