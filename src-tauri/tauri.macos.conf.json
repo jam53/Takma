@@ -6,8 +6,7 @@
                 "titleBarStyle": "Overlay",
                 "hiddenTitle": true
             }
-        ],
-        "macOSPrivateApi": true
+        ]
     },
     "bundle": {
         "macOS": {
