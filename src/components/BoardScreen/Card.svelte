@@ -508,13 +508,17 @@
 
     .cardTitle {
         word-break: break-word;
-        text-decoration-line: line-through;
+        /* Keep `text-decoration-line: none` on incomplete cards instead of hiding a permanent
+           `line-through` with `transparent`: Chromium's Ctrl+F highlight repaints active text
+           decorations to the highlight's text color, which would reveal a phantom strikethrough. */
+        text-decoration-line: none;
         text-decoration-color: transparent;
         transition: color 0.3s ease, text-decoration-color 0.3s ease;
     }
 
     .cardTitle.complete {
         color: var(--success);
+        text-decoration-line: line-through;
         text-decoration-color: var(--success);
     }
 

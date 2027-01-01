@@ -322,12 +322,15 @@
     .showMoreCards {
         text-align: center;
         transition: 0.3s;
-        text-decoration: underline;
+        /* Only enable the underline on hover; keeping `text-decoration: underline` with a
+           transparent color causes Chromium's Ctrl+F highlight to paint it visibly. */
+        text-decoration-line: none;
         text-decoration-color: transparent;
     }
 
     .showMoreCards:hover {
         cursor: pointer;
+        text-decoration-line: underline;
         text-decoration-color: var(--main-text);
     }
 </style>
