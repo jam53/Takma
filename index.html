@@ -2,13 +2,14 @@
 <html class="html" lang="en" id="html">
 <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="Takma.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Takma</title>
+    <link rel="icon" type="image/svg+xml" href="/Takma.svg" />
+    <link rel="apple-touch-icon" href="/icons/128x128@2x.png" />
     <link rel="manifest" href="/manifest.json" />
-  <script type="module" crossorigin src="/assets/main-3R9mZ_pK.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-CWIbYaaI.js">
-  <link rel="stylesheet" crossorigin href="/assets/main-Dtv9wpCi.css">
+    <meta name="theme-color" content="#3b81f4" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Takma Web Preview</title>
+  <script type="module" crossorigin src="/assets/main-BxMSTTvv.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/main-OqdBbyUA.css">
 </head>
 
 <body class="body" id="body">
@@ -19,49 +20,4 @@
 <script src="/easymde.min.js"></script>
 </html>
 
-<style>
-    .html {
-        background-color: rgba(0,0,0,0.01);
-        min-height: 100%;
-        overflow: hidden;
-    }
-
-    ::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-    }
-
-    /* Track */
-    ::-webkit-scrollbar-track {
-        background: transparent;
-        border-radius: 10px;
-    }
-
-    /* Handle */
-    ::-webkit-scrollbar-thumb {
-        background-color: rgba(var(--main-text-rgb-values), 0.1);
-        border-radius: 8px;
-    }
-
-    /* Handle on hover */
-    ::-webkit-scrollbar-thumb:hover {
-        background: var(--unselected-button);
-    }
-
-    ::-webkit-scrollbar-corner {
-        background: transparent;
-    }
-
-    .body {
-        margin: 0;
-        overflow: hidden;
-        transition: 0.4s;
-        background-color: var(--background-color);
-        min-height: 100vh;
-
-        background-size: cover;
-        background-position: center center; /* Because of the border, titlebar and navbar we need to offset the image slightly towards the bottom. We devide by 2, this way a bit of the top and a bit of the bottom is cut off. Rather than the top being fully on there and only the bottom being cutoff (the borderwidth in the `.bodyNotMaximized` styleclass in `index.html` + height title bar in the `.titlebar` styleclass in `index.html` + navbar height in the `.containingDiv` styleclass in `NavBar.svelte`) / 2 */
-        background-attachment: fixed;
-        background-repeat: no-repeat;
-    }
-</style>
+<style>.html{background-color:#00000003;min-height:100%;overflow:hidden}::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:0 0;border-radius:10px}::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}::-webkit-scrollbar-thumb:hover{background:var(--unselected-button)}::-webkit-scrollbar-corner{background:0 0}.body{background-color:var(--background-color);min-height:100vh;background-position:50%;background-repeat:no-repeat;background-size:cover;background-attachment:fixed;min-height:100dvh;margin:0;transition:all .4s;overflow:hidden}</style>
