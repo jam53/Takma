@@ -177,13 +177,22 @@
         return () => window.removeEventListener("takma-workspace-changed", handleWorkspaceChanged);
     });
 
-    // Only sort and persist when the user actually selects a sort option in `OrderListsMenu`
+    // Only reorder and persist when the user actually selects an option in `OrderListsMenu`
     // (`null` skips the expensive `$state.snapshot(lists)` deep-clone + disk save on every board open).
+    // Perform the reorder inside `untrack(...)` on a shallow copy and clear `listsSortOrder.value`
+    // afterward: previously calling `.sort()` directly on the `$state` proxy outside `untrack`
+    // subscribed this `$effect` to every `lists[i]` read and re-triggered itself on every swap,
+    // causing Shuffle (`Math.random() - 0.5`) to loop hundreds of times until it rolled zero swaps.
     $effect(() => {
-        const sortFn = listsSortOrder.value;
-        if (!sortFn) return;
-        lists = untrack(() => lists).sort(sortFn);
-        SaveLoadManager.getData().setLists(selectedBoardId.value, untrack(() => $state.snapshot(lists)));
+        const reorderFn = listsSortOrder.value;
+        if (!reorderFn) return;
+
+        untrack(() => {
+            const reordered = reorderFn([...lists]);
+            lists = reordered;
+            listsSortOrder.value = null;
+            SaveLoadManager.getData().setLists(selectedBoardId.value, $state.snapshot(reordered));
+        });
     })
 
     let dragDisabled = $state(false);
