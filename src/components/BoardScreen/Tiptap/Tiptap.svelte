@@ -1786,7 +1786,7 @@ ${contentText}
         content: none;
     }
 
-    /* Tiptap TaskList renders `<ul data-type="taskList"><li><label><input type="checkbox"></label><div><p>...</p></div></li></ul>`.
+    /* Tiptap TaskList renders `<ul data-type="taskList"><li data-checked="..."><label><input type="checkbox"><span></span></label><div><p>...</p></div></li></ul>`.
        Without flex layout and list-style reset, checkboxes show bullet markers and push text onto the next line. */
     .editor-content :global(ul[data-type="taskList"]) {
         list-style: none;
@@ -1796,13 +1796,17 @@ ${contentText}
     .editor-content :global(ul[data-type="taskList"] li) {
         display: flex;
         align-items: flex-start;
-        gap: 0.45em;
+        gap: 0.5em;
     }
 
     .editor-content :global(ul[data-type="taskList"] li > label) {
         flex: 0 0 auto;
         user-select: none;
-        margin-top: 0.15em;
+        /* Match `.markdown-body`'s 1.5 line-height so the checkbox centers vertically on
+           the first line even when a task item wraps across multiple lines. */
+        display: flex;
+        align-items: center;
+        height: 1.5em;
     }
 
     .editor-content :global(ul[data-type="taskList"] li > div) {
@@ -1814,9 +1818,65 @@ ${contentText}
         margin: 0;
     }
 
+    /* Scope line-through to the item's own content rather than `> div` so checking a
+       parent task does not cascade strikethrough onto unchecked nested subtasks. */
+    .editor-content :global(ul[data-type="taskList"] li[data-checked="true"] > div > :not(ul):not(ol)) {
+        text-decoration: line-through;
+    }
+
+    /* Matches Takma's custom checkbox styling (`CheckLists.svelte`, `Settings.svelte`),
+       sized at 1.1em (~17.6px because `.markdown-body input` inherits 16px font-size)
+       so it sits slightly smaller than checklist checkboxes (~20px) inside rich text. */
     .editor-content :global(ul[data-type="taskList"] input[type="checkbox"]) {
+        width: 1.1em;
+        height: 1.1em;
+        margin: 0;
+        color: var(--accent);
+        -webkit-appearance: none;
+        appearance: none;
+        background: none;
+        border: none;
+        outline: 0;
+        flex-grow: 0;
+        flex-shrink: 0;
+        border-radius: 0.25em;
+        transition: background 300ms;
         cursor: pointer;
-        accent-color: var(--accent);
+    }
+
+    .editor-content :global(ul[data-type="taskList"] input[type="checkbox"]:focus) {
+        outline: 0;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] input[type="checkbox"]::before) {
+        content: "";
+        color: transparent;
+        display: block;
+        width: inherit;
+        height: inherit;
+        border-radius: inherit;
+        border: 0;
+        background-color: transparent;
+        background-size: contain;
+        box-shadow: inset 0 0 0 2px var(--border);
+        transition: 0.3s;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] input[type="checkbox"]:hover::before) {
+        box-shadow: inset 0 0 0 2px var(--unselected-button);
+    }
+
+    .editor-content :global(ul[data-type="taskList"] input[type="checkbox"]:checked) {
+        background-color: currentcolor;
+    }
+
+    .editor-content :global(ul[data-type="taskList"] input[type="checkbox"]:checked::before) {
+        box-shadow: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 20 20'%3E %3Cpath d='M15.88 8.29L10 14.17l-1.88-1.88a.996.996 0 1 0-1.41 1.41l2.59 2.59c.39.39 1.02.39 1.41 0L17.3 9.7a.996.996 0 0 0 0-1.41c-.39-.39-1.03-.39-1.42 0z' fill='%23fff'/%3E %3C/svg%3E");
+    }
+
+    .editor-content.noBorder :global(ul[data-type="taskList"] input[type="checkbox"]) {
+        pointer-events: none;
     }
 
     .editor-content :global(ul[data-type="taskList"] ul[data-type="taskList"]) {
