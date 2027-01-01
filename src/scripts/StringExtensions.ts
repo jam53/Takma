@@ -3,8 +3,13 @@ declare global {
         getFilename(): string;
         getFileExtension(): string;
         getDirectoryPath(): string;
+        capitalizeFirstLetter(): string;
     }
 }
+
+String.prototype.capitalizeFirstLetter = function (): string {
+    return this.length > 0 ? this.charAt(0).toUpperCase() + this.slice(1) : '';
+};
 
 /**
  * Extracts the filename from a given file path string.

@@ -4,7 +4,7 @@
     import {mount, onDestroy, tick, untrack} from "svelte";
     import {invalidateLabels, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
-    import {type Card, type Label, type List, openReadOnlyWindow} from "../../scripts/Board";
+    import {type Card, type Label, type List} from "../../scripts/Board";
     import {clickOutside} from "../../scripts/ClickOutside";
     import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
     import LabelsPopup from "./LabelsPopup.svelte";
@@ -266,7 +266,7 @@
         }
     })})();
     onDestroy(() => {
-        unlisten();
+        unlisten?.();
     })
 
     /**
@@ -729,14 +729,6 @@
                             {I18n.t("link")}
                         </span>
                     </button>
-                    <button title={I18n.t("openInNewWindow")}
-                            onclick={() => openReadOnlyWindow(card)}
-                    >
-                        <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="32 32 448 448" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M384 224v184a40 40 0 0 1-40 40H104a40 40 0 0 1-40-40V168a40 40 0 0 1 40-40h167.48M336 64h112v112M224 288 440 72"></path></svg>
-                        <span>
-                            {I18n.t("openInNewWindow")}
-                        </span>
-                    </button>
                     <hr style="margin: 0">
                     <button id="deleteButton"  title={I18n.t("delete")}
                             onclick={deleteCard}
@@ -902,6 +894,27 @@
         display: flex;
         gap: 1em;
         justify-content: space-between;
+    }
+
+    @media only screen and (max-width: 768px) {
+        .popup {
+            width: calc(100vw - 2rem);
+            max-width: calc(100vw - 2rem);
+            box-sizing: border-box;
+        }
+
+        .bottomPart {
+            flex-flow: column;
+        }
+
+        .cardMainAreaHolder {
+            width: 100%;
+        }
+
+        .cardActionsHolder {
+            width: 100%;
+            position: static;
+        }
     }
 
     .cardMainAreaHolder {

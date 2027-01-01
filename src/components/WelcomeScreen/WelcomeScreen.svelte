@@ -3,12 +3,9 @@
     import NewBoardPopup from "./NewBoardPopup.svelte";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {type Board} from "../../scripts/Board";
-    import {searchBarValue, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
+    import {searchBarValue} from "../../scripts/Stores.svelte.js";
     import {I18n} from "../../scripts/I18n/I18n";
     import {mount, onMount} from "svelte";
-    import startWelcomeScreenOnBoarding from "../../scripts/Onboarding";
-    import {saveAbsoluteFilePathToSaveDirectory} from "../../scripts/TakmaDataFolderIO";
-    import {resolveResource} from "@tauri-apps/api/path";
     import {info} from "@tauri-apps/plugin-log";
     import {fade, slide} from "svelte/transition";
     import {flip} from "svelte/animate";
@@ -45,25 +42,6 @@
     onMount(async () =>
     {
         await info("Opening welcome screen");
-        if (!SaveLoadManager.getData().onboardingCompleted)
-        {
-            startWelcomeScreenOnBoarding(boardId => selectedBoardId.value = boardId, cardId => selectedCardId.value = cardId); //In IntroJs we can reference other elements during the onboarding, but if they don't exist yet when we start the onboarding it doesn't work. That is why we start in onMount, once all the UI components are loaded in
-        }
-
-        if (SaveLoadManager.getData().totalCardsCreated >= 25 && !SaveLoadManager.getData().easterEggBoardAdded)
-        { //If the user has created more than 25 cards, add the easter egg board to their savefile
-            await info("Creating easter egg board");
-
-            const easterEggBoard = I18n.t("easterEggBoard");
-            easterEggBoard.backgroundImagePath = await saveAbsoluteFilePathToSaveDirectory(await resolveResource("resources/EasterEggBoardBg.webp"), easterEggBoard.id);
-            easterEggBoard.lists[0].cards[0].description = easterEggBoard.lists[0].cards[0].description.replace("$|00|$", await SaveLoadManager.getSaveFilePath());
-            easterEggBoard.lists[0].cards[0].description = easterEggBoard.lists[0].cards[0].description.replace("$|01|$", await resolveResource("resources/backgrounds"));
-
-
-            SaveLoadManager.getData().boards = [...SaveLoadManager.getData().boards, easterEggBoard];
-            boards = [...SaveLoadManager.getData().boards].sort(sortBoardFunctions.get(SaveLoadManager.getData().sortBoardsFunctionName));
-            SaveLoadManager.getData().easterEggBoardAdded = true;
-        }
     });
 
     const isFavouriteBoard: (board: Board) => boolean

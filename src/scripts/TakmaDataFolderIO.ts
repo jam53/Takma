@@ -2,6 +2,7 @@ import {copyFile, mkdir, remove, writeFile} from "@tauri-apps/plugin-fs";
 import {SaveLoadManager} from "./SaveLoad/SaveLoadManager";
 import {join} from "@tauri-apps/api/path";
 import {debug} from "@tauri-apps/plugin-log";
+import {isBrowserLoadableUrl} from "./ThumbnailGenerator";
 
 /**
  * Copies a file from the provided relative path (starting in Takma's save directory) to a new file in a subfolder named after the board ID within Takma's save directory.
@@ -31,6 +32,13 @@ export async function saveFilePathToSaveDirectory(pathToFile: string, boardID: s
  */
 export async function saveAbsoluteFilePathToSaveDirectory(pathToFile: string, boardID: string, filename?: string): Promise<string>
 {
+    // In web preview / live demo, bundled `/demo/...`, Vite asset URLs, and session `blob:` URLs
+    // are already browser-loadable and cannot be copied into a desktop save folder.
+    if (isBrowserLoadableUrl(pathToFile))
+    {
+        return pathToFile;
+    }
+
     filename = crypto.randomUUID() + (filename ?? pathToFile.getFilename()); //We add a random UUID, to avoid overwriting files with the same name
     const relativeSavePath = "." + await join("/", SaveLoadManager.getBoardFilesDirectory(), boardID, filename);
 
@@ -126,18 +134,18 @@ async function saveAbsoluteFilePathToDisk(pathToFile: string, filename: string, 
  * @param boardID - The unique ID of the board the file is associated with.
  * @returns A promise that resolves to the relative path of the saved file.
  */
-export async function saveFileToSaveDirectory(file: File, boardID: string): Promise<string>
+export async function saveFileToSaveDirectory(file: File, _boardID: string): Promise<string>
 {
-    const fileData = new Uint8Array(await file.arrayBuffer());
-
     const rawName = file.name?.trim();
     // Some clipboard image blobs arrive with an empty filename; derive an extension from the MIME type
-    // so saved images still have a recognizable extension on disk.
+    // so attachments and placeholders still have a recognizable extension.
     const mimeSubtype = file.type?.startsWith("image/") ? file.type.split("/")[1]?.split("+")[0] : "";
-    const fallbackName = mimeSubtype ? `image.${mimeSubtype}` : "file";
-    const filename = crypto.randomUUID() + (rawName || fallbackName);
+    const safeName = (rawName || (mimeSubtype ? `image.${mimeSubtype}` : "file")).replace(/[\\/]/g, "_");
 
-    return await saveArrayBufferToSaveDirectory(fileData, filename, boardID);
+    // Store pasted/uploaded files as in-memory object URLs for the current browser session.
+    // The `#/<filename>` fragment is ignored by the browser's blob fetcher while preserving
+    // `getFilename()` and `getFileExtension()` for attachment previews and labels.
+    return `${URL.createObjectURL(file)}#/${safeName}`;
 }
 
 /**

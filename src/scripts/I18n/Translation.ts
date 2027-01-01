@@ -360,4 +360,22 @@ export default interface Translation
     board: string;
     list: string;
     card: string;
+    saveFileNotValid: string;
+    enterURL: string;
+    loadTakmaJsonFromOnlineSource: string;
+    welcomeToTakmaWebPreview: string;
+    thisIsALimitedDemo: string;
+    selectFile: string;
+    uploadLocalTakmaJson: string;
+    takmaPWAExplanation: string;
+    continueFromLastSaveFile: string;
+    continueFromLastSaveFileDescription: string;
+    lastLoadedOn: string;
+    tryLiveDemo: string;
+    tryLiveDemoDescription: string;
+    switchSaveFile: string;
+    exitDemo: string;
+    demoModeBadge: string;
+    localAttachmentUnavailableInBrowser: string;
+    failedToFetchSaveFileFromUrl: string;
 }

@@ -2,15 +2,16 @@
     import {imageExtensions, videoExtensions} from "../../scripts/TakmaDataFolderIO";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
-    import {exists} from "@tauri-apps/plugin-fs";
     import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
     import {toast} from "svelte-sonner";
     import {I18n} from "../../scripts/I18n/I18n";
-    import {getCachedThumbnail, getThumbnail, getVideoThumbnail} from "../../scripts/ThumbnailGenerator";
+    import {getCachedThumbnail, getThumbnail, getVideoThumbnail, isBrowserLoadableUrl} from "../../scripts/ThumbnailGenerator";
     import {join} from "@tauri-apps/api/path";
     import {mount} from "svelte";
     import PopupWindow from "../PopupWindow.svelte";
-    import {openPath, revealItemInDir} from "@tauri-apps/plugin-opener";
+    import {openPath} from "@tauri-apps/plugin-opener";
+
+    const LEADING_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
     interface Props {
         attachments: string[];
@@ -31,27 +32,27 @@
     }: Props = $props();
 
     /**
-     * Given a path to a file, this function returns the filename. I.e. it removes the uuid in front of the filename (36 characters) and the path to the file
-     * @param pathToFile
+     * Given a path or URL to a file, returns the display filename, stripping Takma's
+     * leading 36-char UUID prefix only when one is present (so demo assets and session
+     * blob URLs keep their full filename intact).
      */
     function getFilename(pathToFile: string)
     {
-        const filename = pathToFile.getFilename();
-        const uuidRemoved = filename.substring(36);
-
-        return uuidRemoved;
+        let filename = pathToFile.getFilename();
+        try { filename = decodeURIComponent(filename); } catch {}
+        return LEADING_UUID_REGEX.test(filename) ? filename.substring(36) : filename;
     }
 
     async function openWithDefaultApp(pathToFile: string)
     {
-        await openPath(await join(SaveLoadManager.getSaveDirectoryPath(), pathToFile));
-    }
-
-    async function showInFolder(pathToFile: string)
-    {
-        const path = await join(SaveLoadManager.getSaveDirectoryPath(), pathToFile);
-
-        await revealItemInDir(path);
+        if (isBrowserLoadableUrl(pathToFile))
+        {
+            await openPath(pathToFile);
+        }
+        else
+        {
+            toast(I18n.t("localAttachmentUnavailableInBrowser"));
+        }
     }
 
     async function copyFilePathToClipboard(pathToFile: string)
@@ -99,17 +100,10 @@
 
     async function getExistingAttachments(): Promise<string[]>
     {
-        let existingAttachments: string[] = [];
-
-        for (let attachment of attachments)
-        {
-            if (attachment !== "" && await exists(await join(SaveLoadManager.getSaveDirectoryPath(), attachment)))
-            {
-                existingAttachments.push(attachment);
-            }
-        }
-
-        return existingAttachments;
+        // In the browser preview, local desktop attachment paths aren't on disk, so we display
+        // all non-empty entries (with real thumbnails for browser-loadable demo/session files
+        // and clean extension badges for local desktop paths).
+        return attachments.filter(attachment => attachment !== "");
     }
 </script>
 
@@ -126,7 +120,7 @@
                 <div class="preview"
                      onclick={() => openWithDefaultApp(attachment)}
                 >
-                    {#if imageExtensions.includes(attachment.getFileExtension().toLowerCase())}
+                    {#if imageExtensions.includes(attachment.getFileExtension().toLowerCase()) && isBrowserLoadableUrl(attachment)}
                         {#await (async () => await getThumbnail(attachment, 224))()}
                             <button class="boardButtons">
                                 <span class="loader"></span>
@@ -134,7 +128,7 @@
                         {:then imgSrc}
                             <img src={imgSrc} />
                         {/await}
-                    {:else if videoExtensions.includes(attachment.getFileExtension().toLowerCase())}
+                    {:else if videoExtensions.includes(attachment.getFileExtension().toLowerCase()) && isBrowserLoadableUrl(attachment)}
                         {@const cachedVideoThumb = getCachedThumbnail(attachment, 224)}
                         {#if cachedVideoThumb}
                             <img src={cachedVideoThumb} />
@@ -167,16 +161,13 @@
                         {getFilename(attachment)}
                     </p>
                     <div class="actionsHolder">
-                        <button title={I18n.t("openWithDefaultApplication")}
-                                onclick={() => openWithDefaultApp(attachment)}
-                        >
-                            <svg fill="currentColor" viewBox="-2 -1 18 18"><path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5z"></path><path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0v-5z"></path></svg>
-                        </button>
-                        <button title={I18n.t("showInFolder")}
-                                onclick={async () => await showInFolder(attachment)}
-                        >
-                            <svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M13 19h-8a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v4"></path><path d="M16 22l5 -5"></path><path d="M21 21.5v-4.5h-4.5"></path></svg>
-                        </button>
+                        {#if isBrowserLoadableUrl(attachment)}
+                            <button title={I18n.t("openWithDefaultApplication")}
+                                    onclick={() => openWithDefaultApp(attachment)}
+                            >
+                                <svg fill="currentColor" viewBox="-2 -1 18 18"><path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5z"></path><path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0v-5z"></path></svg>
+                            </button>
+                        {/if}
                         <button title={I18n.t("copyFilepath")}
                                 onclick={async () => copyFilePathToClipboard(attachment)}
                         >

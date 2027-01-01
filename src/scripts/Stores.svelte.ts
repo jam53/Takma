@@ -26,7 +26,10 @@ export const copiedList: { list: List | null, referencedLabels: Label[] } = $sta
 export const copiedBoard: { value: Board | null } = $state({value: null}); //Contains either `null` or a `Board`. `null` means the user hasn't copied anything yet, a `Board` value means the user copied a board, which can be pasted on the welcome screen.
 export const invalidateLabels: { value: boolean } = $state({value: false}); //This is used in conjunction with the `{#key}` attribute to forcibly rerender labels when either their color and/or text changed. The actual boolean value (true/false) is irrelevant. Changing the value (toggling between true and false) invalidates the `{#key}` attribute, which in turn triggers a re-render of the labels.
 export const listsSortOrder: { value: ((lists: List[]) => List[]) | null } = $state({value: null}); // Pending list reorder operation chosen from OrderListsMenu, or `null` when idle.
-export const isSaveLocationSet: { value: boolean } = $state({value: !(localStorage.getItem("saveDirectoryPath") === null)}); // `true` if the user has selected a save location; `false` otherwise. This is also set to `false` when the user decides to change the existing save location. Doing so re-triggers the "choose save location" screen, even if a save file already exists at the old (soon-to-be-replaced) location.
+export const isSaveLocationSet: { value: boolean } = $state({value: false}); // `true` once a save file or the live demo is loaded into memory; setting back to `false` returns to the landing screen.
+// Incremented when the display language changes on the web so UI components remount in place
+// with the new locale without calling `location.reload()` (which would discard in-memory edits).
+export const i18nVersion: { value: number } = $state({value: 0});
 
 export interface BoardTransitionRect {
     top: number;

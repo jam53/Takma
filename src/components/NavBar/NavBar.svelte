@@ -11,17 +11,28 @@
     import FilterCardsPopup from "../BoardScreen/FilterCardsPopup.svelte";
     import jam54LogoMonochrome from "../../images/Jam54LogoMonochrome.svg";
     import ChangeDisplayLanguageMenu from "./ChangeDisplayLanguageMenu.svelte";
-    import startWelcomeScreenOnBoarding from "../../scripts/Onboarding";
     import {I18n} from "../../scripts/I18n/I18n";
     import DueDatesOverviewPopup from "../WelcomeScreen/DueDatesOverviewPopup.svelte";
-    import PopupWindow from "../PopupWindow.svelte";
     import Settings from "../Settings.svelte";
     import RecycleBin from "../RecycleBin.svelte";
-    import {open} from "@tauri-apps/plugin-shell"
     import {mount} from "svelte";
     import OrderListsMenu from "./OrderListsMenu.svelte";
-    import {info} from "@tauri-apps/plugin-log";
     import {fade, scale} from "svelte/transition";
+
+    function returnToLandingScreen()
+    {
+        selectedCardId.value = "";
+        selectedBoardId.value = "";
+        cardFilters.labelIds = [];
+        cardFilters.dueDate = Number.MAX_SAFE_INTEGER;
+        cardFilters.complete = false;
+        cardFilters.incomplete = false;
+        if (window.location.search || window.location.pathname !== "/")
+        {
+            window.history.replaceState(null, "", "/");
+        }
+        isSaveLocationSet.value = false;
+    }
 
     let showNonEssentialButtons = $state(false); // Set through `$effect` below
     let isDarkTheme = $state(isSaveLocationSet.value ? SaveLoadManager.getData().darkTheme : true);
@@ -66,6 +77,9 @@
             <h1 style="color: white; font-family: Inter">Jam54</h1>
         {:else if activeBoardId === ""}
             <h1 in:fade={{duration: 180}}>Takma</h1>
+            {#if SaveLoadManager.isDemoMode()}
+                <span class="demoBadge" in:fade={{duration: 180}}>{I18n.t("demoModeBadge")}</span>
+            {/if}
         {:else}
             <input class="boardTitle" in:fade={{duration: 180}} spellcheck="false" value={SaveLoadManager.getData().getBoard(activeBoardId)?.title ?? ""} oninput={e => SaveLoadManager.getData().setBoardTitle(activeBoardId, e.target.value)}/>
         {/if}
@@ -87,40 +101,6 @@
                     <svg stroke="currentColor" fill="none" stroke-width="2" viewBox="2 0 21 24" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M5 5m0 .5a.5 .5 0 0 1 .5 -.5h4a.5 .5 0 0 1 .5 .5v4a.5 .5 0 0 1 -.5 .5h-4a.5 .5 0 0 1 -.5 -.5z"></path><path d="M5 14m0 .5a.5 .5 0 0 1 .5 -.5h4a.5 .5 0 0 1 .5 .5v4a.5 .5 0 0 1 -.5 .5h-4a.5 .5 0 0 1 -.5 -.5z"></path><path d="M14 15l3 3l3 -3"></path><path d="M17 18v-12"></path></svg>
                 </button>
                 {#if showNonEssentialButtons}
-                    <!-- Web preview button -->
-                    <button id="takmaWebPreviewButton" class="navbarButton unfilledButton" title={I18n.t("takmaWebPreview")} in:scale
-                        onclick={() => open("https://takma.jam54.com")}
-                    >
-                        <svg stroke="currentColor" fill="currentColor" stroke-width="0" style="fill: currentColor" viewBox="1 0 22 24" xmlns="http://www.w3.org/2000/svg"><path fill="none" d="M0 0h24v24H0z"></path><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5a2 2 0 0 0-2-2zm0 16H5V7h14v12zm-5.5-6c0 .83-.67 1.5-1.5 1.5s-1.5-.67-1.5-1.5.67-1.5 1.5-1.5 1.5.67 1.5 1.5zM12 9c-2.73 0-5.06 1.66-6 4 .94 2.34 3.27 4 6 4s5.06-1.66 6-4c-.94-2.34-3.27-4-6-4zm0 6.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"></path></svg>
-                    </button>
-                    <!-- Change save location button -->
-                    <button class="navbarButton filledButton" title={I18n.t("changeSaveLocation")} in:scale
-                            onclick={async () => {
-                                const popup = mount(PopupWindow, {props: {title: I18n.t("confirmChangeSaveLocationTitle"), description: I18n.t("confirmChangeSaveLocationDescription", await SaveLoadManager.getSaveFilePath()), buttonType: "yesno"}, target: document.body, intro: true});
-
-                                if (await popup.getAnswer() === true)
-                                {
-                                    info("Showing user 'choose save location' screen to select new save location.")
-                                    isSaveLocationSet.value = false;
-                                }
-                            }}
-                    >
-                        <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="-45 -51.2 538 614.4" xmlns="http://www.w3.org/2000/svg"><path d="M433.941 129.941l-83.882-83.882A48 48 0 0 0 316.118 32H48C21.49 32 0 53.49 0 80v352c0 26.51 21.49 48 48 48h352c26.51 0 48-21.49 48-48V163.882a48 48 0 0 0-14.059-33.941zM224 416c-35.346 0-64-28.654-64-64 0-35.346 28.654-64 64-64s64 28.654 64 64c0 35.346-28.654 64-64 64zm96-304.52V212c0 6.627-5.373 12-12 12H76c-6.627 0-12-5.373-12-12V108c0-6.627 5.373-12 12-12h228.52c3.183 0 6.235 1.264 8.485 3.515l3.48 3.48A11.996 11.996 0 0 1 320 111.48z"></path></svg>
-                    </button>
-                    <!-- Start onboarding button -->
-                    <button id="onboardingButton" class="navbarButton unfilledButton filledButton" title={I18n.t("beginOnboarding")} in:scale
-                            onclick={async () => {
-                                const popup = mount(PopupWindow, {props: {description: I18n.t("confirmRestartOnboarding"), buttonType: "yesno"}, target: document.body, intro: true});
-
-                                if (await popup.getAnswer() === true)
-                                {
-                                    SaveLoadManager.getData().onboardingCompleted = false;
-                                    startWelcomeScreenOnBoarding(boardId => selectedBoardId.value = boardId, cardId => selectedCardId.value = cardId);
-                                }
-                            }}
-                    >
-                        <svg style="fill: currentColor" stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="110 0 292 512" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke-linecap="round" stroke-miterlimit="10" stroke-width="40" d="M160 164s1.44-33 33.54-59.46C212.6 88.83 235.49 84.28 256 84c18.73-.23 35.47 2.94 45.48 7.82C318.59 100.2 352 120.6 352 164c0 45.67-29.18 66.37-62.35 89.18S248 298.36 248 324"></path><circle cx="248" cy="399.99" r="32"></circle></svg>
-                    </button>
                     <!-- Recycle bin button -->
                     <button id="recycleBinButton" class="navbarButton filledButton" title={I18n.t("recycleBin")} in:scale
                             onclick={() => mount(RecycleBin, {target: document.body, intro: true})}
@@ -141,6 +121,13 @@
                         <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><path d="M899.4 638.2h-27.198c-2.2-.6-4.2-1.6-6.4-2-57.2-8.8-102.4-56.4-106.2-112.199-4.401-62.4 31.199-115.2 89.199-132.4 7.6-2.2 15.6-3.8 23.399-5.8h27.2c1.8.6 3.4 1.6 5.4 1.8 52.8 8.6 93 46.6 104.4 98.6.8 4 2 8 3 12v27.2c-.6 1.8-1.6 3.6-1.8 5.4-8.4 52-45.4 91.599-96.801 103.6-5 1.2-9.6 2.6-14.2 3.8zM130.603 385.8l27.202.001c2.2.6 4.2 1.6 6.4 1.8 57.6 9 102.6 56.8 106.2 113.2 4 62.2-32 114.8-90.2 131.8-7.401 2.2-15 3.8-22.401 5.6h-27.2c-1.8-.6-3.4-1.6-5.2-2-52-9.6-86-39.8-102.2-90.2-2.2-6.6-3.4-13.6-5.2-20.4v-27.2c.6-1.8 1.6-3.6 1.8-5.4 8.6-52.2 45.4-91.6 96.8-103.6 4.8-1.201 9.4-2.401 13.999-3.601zm370.801.001h27.2c2.2.6 4.2 1.6 6.4 2 57.4 9 103.6 58.6 106 114.6 2.8 63-35.2 116.4-93.8 131.4-6.2 1.6-12.4 3-18.6 4.4h-27.2c-2.2-.6-4.2-1.6-6.4-2-57.4-8.8-103.601-58.6-106.2-114.6-3-63 35.2-116.4 93.8-131.4 6.4-1.6 12.6-3 18.8-4.4z"></path></svg>
                     </button>
                 {/if}
+                <!-- Switch save file / Exit demo button -->
+                <button class="navbarButton unfilledButton"
+                        title={SaveLoadManager.isDemoMode() ? I18n.t("exitDemo") : I18n.t("switchSaveFile")}
+                        onclick={returnToLandingScreen}
+                >
+                    <svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                </button>
             {:else}
                 <!-- Order lists button -->
                 <button class="navbarButton unfilledButton" title={I18n.t("orderLists")}
@@ -215,7 +202,26 @@
         align-items: center;
         gap: 0.5em;
         flex-grow: 1;
+        min-width: 0;
         padding: 0 0.5em;
+    }
+
+    .demoBadge {
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.72rem;
+        font-weight: 700;
+        line-height: 1;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 0.25em 0.55em;
+        border-radius: 999px;
+        background-color: var(--accent);
+        color: white;
+        user-select: none;
+        /* Nunito's tall ascender metrics shift the lowercase letters of "Takma" ~2.8px below
+           the flex midline; nudge the pill down so it centers cleanly with the trailing "a". */
+        transform: translateY(3px);
     }
 
     h1 {
@@ -237,11 +243,17 @@
         display: flex;
         flex-flow: row nowrap;
         align-items: center;
-        justify-content: space-between;
+        justify-content: flex-end;
         height: inherit;
         gap: 0.5em;
-        overflow: hidden;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
         padding: 1em 0.5em;
+    }
+
+    .rightSideContainer::-webkit-scrollbar {
+        display: none;
     }
 
     .navbarButton {
@@ -283,6 +295,8 @@
         font-weight: bold;
         padding: 0;
         flex-grow: 1;
+        min-width: 0;
+        width: 10%;
         -webkit-filter: drop-shadow( 0 0 10px rgba(var(--background-color-rgb-values), .75));
         height: 1.25em;
         text-overflow: ellipsis;

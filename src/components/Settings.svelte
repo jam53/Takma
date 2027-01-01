@@ -7,12 +7,9 @@
     import {TakmaData} from "../scripts/SaveLoad/TakmaData";
     import type {ShowConfirmationPreferences, SortBoardsFunctionName} from "../scripts/Board";
     import {getVersion} from "@tauri-apps/api/app";
-    import {join} from "@tauri-apps/api/path";
-    import {openPath} from "@tauri-apps/plugin-opener";
     import {build} from "../../package.json";
     import {info} from "@tauri-apps/plugin-log";
-    import {isSaveLocationSet, selectedBoardId, selectedCardId} from "../scripts/Stores.svelte";
-    import PopupWindow from "./PopupWindow.svelte";
+    import {i18nVersion, selectedBoardId, selectedCardId} from "../scripts/Stores.svelte";
     import ThemeToggleButton from "./NavBar/ThemeToggleButton.svelte";
     import OrderBoardsMenu from "./NavBar/OrderBoardsMenu.svelte";
     import SettingsStatistics from "./SettingsStatistics.svelte";
@@ -60,8 +57,6 @@
     let trashCount = $state(data.trash.length);
     let trashSizeBytes = $state<number | null>(null);
     let confirmationPrefs = $state<ShowConfirmationPreferences>({...data.showConfirmationPreferences});
-
-    let saveDirectoryPath = $state(SaveLoadManager.getSaveDirectoryPath());
 
     let installedVersion = $state("");
 
@@ -189,12 +184,7 @@
 
     onMount(async () => {
         info("Opening settings menu");
-        const [version, fullSaveDir] = await Promise.all([
-            getVersion(),
-            join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getSaveDirectoryName()),
-        ]);
-        installedVersion = version;
-        saveDirectoryPath = fullSaveDir;
+        installedVersion = await getVersion();
     });
 
     $effect(() => {
@@ -265,9 +255,13 @@
     async function handleLanguageChange(newLanguage: string)
     {
         displayLanguage = newLanguage;
+        localStorage.setItem("displayLanguage", newLanguage);
         await data.setDisplayLanguage(newLanguage);
-        await SaveLoadManager.saveToDiskImmediately();
-        location.reload();
+        await I18n.loadLanguage(newLanguage);
+        closePopup();
+        // Remount the app tree in place instead of `location.reload()` so temporary in-memory
+        // web preview / live demo edits stay intact when switching languages.
+        i18nVersion.value++;
     }
 
     function openSortBoardsMenu(e: MouseEvent)
@@ -295,26 +289,6 @@
             target: document.body,
             intro: true,
         });
-    }
-
-    async function handleChangeSaveLocation()
-    {
-        closePopup();
-        const popup = mount(PopupWindow, {
-            props: {
-                title: I18n.t("confirmChangeSaveLocationTitle"),
-                description: I18n.t("confirmChangeSaveLocationDescription", await SaveLoadManager.getSaveFilePath()),
-                buttonType: "yesno",
-            },
-            target: document.body,
-            intro: true,
-        });
-
-        if (await popup.getAnswer() === true)
-        {
-            info("Showing user 'choose save location' screen to select new save location.");
-            isSaveLocationSet.value = false;
-        }
     }
 
     function handleShowLabelsTextChange(show: boolean)
@@ -561,21 +535,6 @@
                                 <span class="dropdownTriggerText">{sortBoardLabels[sortBoardsFunctionName]}</span>
                                 <svg class="dropdownChevron" class:rotated={sortMenuOpen} stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path d="M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"></path></svg>
                             </button>
-                        </div>
-
-                        <div class="settingRow saveLocationRow">
-                            <div class="saveLocationInfo inline-code-container">
-                                <span class="settingLabel">{I18n.t("saveLocation")}</span>
-                                <code class="saveLocationPath" title={saveDirectoryPath}>{saveDirectoryPath}</code>
-                            </div>
-                            <div class="saveLocationActions">
-                                <button class="secondaryActionButton" onclick={() => openPath(saveDirectoryPath)}>
-                                    {I18n.t("openFolder")}
-                                </button>
-                                <button class="secondaryActionButton" onclick={handleChangeSaveLocation}>
-                                    {I18n.t("changeSaveLocation")}
-                                </button>
-                            </div>
                         </div>
 
                         <div class="settingRow">
