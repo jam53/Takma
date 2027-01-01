@@ -43,7 +43,7 @@
     $effect(() => {
         selectedBoardId.value; // Runs this $effect when the value of this variable changes
 
-        showNonEssentialButtons = !SaveLoadManager.getData().onboardingCompleted; // Certain non-essential buttons are part of the onboarding process, therefore in case the onboarding hasn't been completed yet we should show all buttons. Otherwise if the user already completed the onboarding, hide non-essential buttons by default
+        showNonEssentialButtons = false;
     });
 
     // Keep svelte-sonner Toaster synced with the live color theme without remounting on board/card navigation
@@ -61,9 +61,12 @@
 </script>
 
 <div class="containingDiv" class:aboveBoardTransition={boardTransition.active}>
-    <div class="leftSideContainer">
+    <div class="leftSideContainer" class:hasBoardTitle={isSaveLocationSet.value && activeBoardId !== ""}>
         {#if !isSaveLocationSet.value}
-            <img src={jam54LogoMonochrome} alt="Jam54 Logo" style="height: 2.5em"/>
+            <a class="jam54Link" href="https://jam54.com" target="_blank" rel="noopener noreferrer">
+                <img src={jam54LogoMonochrome} alt="Jam54 Logo" class="jam54Logo"/>
+                <h1 style="color: white; font-family: Inter">Jam54</h1>
+            </a>
         {:else}
             <img onclick={() => {
                     selectedBoardId.value = "";
@@ -72,16 +75,14 @@
                  }}
                  src={takmaIcon} alt="Takma logo" class="takmaLogo"/>
             <!--        We zetten de $boardSelected store op een lege string. Dit betekent dat ons programma dan zal teruggaan naar het welcomeScreen. Hierop klikken heeft dus een soort van back to home effect-->
-        {/if}
-        {#if !isSaveLocationSet.value}
-            <h1 style="color: white; font-family: Inter">Jam54</h1>
-        {:else if activeBoardId === ""}
-            <h1 in:fade={{duration: 180}}>Takma</h1>
-            {#if SaveLoadManager.isDemoMode()}
-                <span class="demoBadge" in:fade={{duration: 180}}>{I18n.t("demoModeBadge")}</span>
+            {#if activeBoardId === ""}
+                <h1 in:fade={{duration: 180}}>Takma</h1>
+                {#if SaveLoadManager.isDemoMode()}
+                    <span class="demoBadge" in:fade={{duration: 180}}>{I18n.t("demoModeBadge")}</span>
+                {/if}
+            {:else}
+                <input class="boardTitle" in:fade={{duration: 180}} spellcheck="false" value={SaveLoadManager.getData().getBoard(activeBoardId)?.title ?? ""} oninput={e => SaveLoadManager.getData().setBoardTitle(activeBoardId, e.target.value)}/>
             {/if}
-        {:else}
-            <input class="boardTitle" in:fade={{duration: 180}} spellcheck="false" value={SaveLoadManager.getData().getBoard(activeBoardId)?.title ?? ""} oninput={e => SaveLoadManager.getData().setBoardTitle(activeBoardId, e.target.value)}/>
         {/if}
     </div>
     <div class="rightSideContainer">
@@ -185,7 +186,9 @@
         justify-content: space-between;
         height: 2em;
 
-        padding: 0.25em 0 0.5em 0;
+        /* Without the desktop 30px titlebar above the navbar, give extra top breathing room so logos
+           and icons aren't flush against the top edge of the browser viewport. */
+        padding: 0.65em 0 0.5em 0;
         transition: 0.4s;
 
         background: transparent;
@@ -201,9 +204,28 @@
         display: flex;
         align-items: center;
         gap: 0.5em;
-        flex-grow: 1;
+        flex: 1 0 auto;
         min-width: 0;
         padding: 0 0.5em;
+    }
+
+    /* Allow the board title input to shrink and ellipsize on narrow screens while keeping the
+       welcome screen title + Demo badge intact and letting `.rightSideContainer` scroll instead. */
+    .leftSideContainer.hasBoardTitle {
+        flex: 1 1 9em;
+        min-width: 6em;
+    }
+
+    .jam54Link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5em;
+        text-decoration: none;
+    }
+
+    .jam54Logo {
+        height: 2.2em;
+        display: block;
     }
 
     .demoBadge {
@@ -243,13 +265,22 @@
         display: flex;
         flex-flow: row nowrap;
         align-items: center;
-        justify-content: flex-end;
+        /* `safe flex-end` aligns icons to the right when they fit, and falls back to `flex-start`
+           when they overflow on mobile. Plain `flex-end` pushes overflow into negative scroll
+           coordinates that browsers refuse to scroll to. */
+        justify-content: safe flex-end;
+        flex: 0 1 auto;
+        min-width: 0;
         height: inherit;
         gap: 0.5em;
         overflow-x: auto;
         overflow-y: hidden;
         scrollbar-width: none;
         padding: 1em 0.5em;
+    }
+
+    .rightSideContainer > :global(*) {
+        flex-shrink: 0;
     }
 
     .rightSideContainer::-webkit-scrollbar {

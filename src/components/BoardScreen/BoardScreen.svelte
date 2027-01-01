@@ -27,10 +27,28 @@
     import {info} from "@tauri-apps/plugin-log";
     import {evictBoardBackground} from "../../scripts/BoardBackgroundPreloader";
 
+    // Override the browser's Back button while a board is open so mobile swipe-back closes
+    // CardDetails first, then returns to the WelcomeScreen instead of leaving the PWA.
+    const handleBrowserBack = () => {
+        if (selectedCardId.value !== "")
+        {
+            selectedCardId.value = "";
+            history.pushState({takmaBoard: true}, "");
+        }
+        else if (selectedBoardId.value !== "")
+        {
+            selectedBoardId.value = "";
+            cardFilters.labelIds = [];
+            cardFilters.dueDates = [];
+        }
+    };
+
     onMount(() =>
     {
         info("Opening board: " + selectedBoardId.value);
         window.addEventListener("keydown", listenToKeyDown);
+        history.pushState({takmaBoard: true}, "");
+        window.addEventListener("popstate", handleBrowserBack);
     });
 
     function listenToKeyDown(e: KeyboardEvent)
@@ -56,6 +74,7 @@
 
     onDestroy(() => {
         removeKeyDownListeners();
+        window.removeEventListener("popstate", handleBrowserBack);
     });
 
     /**
@@ -195,9 +214,12 @@
         });
     })
 
-    let dragDisabled = $state(false);
-    let setDragDisabled = (bool) => {
-        dragDisabled = bool;
+    // Disable list and card drag-and-drop on mobile so horizontal/vertical touch swiping scrolls
+    // the board and lists instead of accidentally picking up items.
+    const isMobile = SaveLoadManager.getData().isUserOnMobile();
+    let dragDisabled = $state(isMobile);
+    let setDragDisabled = (bool: boolean) => {
+        dragDisabled = isMobile ? true : bool;
     };
 
     /**
@@ -409,7 +431,7 @@
 
     /* Handle */
     ::-webkit-scrollbar-thumb {
-        background-color: rgba(var(--background-color-rgb-values), 0.5);
+        background-color: rgba(var(--main-text-rgb-values), 0.1);
         border-radius: 8px;
     }
 

@@ -211,13 +211,13 @@
             `.outerWrapper` automatically adapt to multi-line list titles, the filter-match banner, different
             `--list-font-size` values, and expanding/collapsing `CreateNewCard`.
 
-            100vh   - viewport height
-            30px    - title bar height in `index.html`
-            2.75rem - navbar total height in `NavBar.svelte` (`2em` height + `0.25em` top + `0.5em` bottom padding)
+            100dvh  - dynamic viewport height (tracks mobile browser address/nav bars)
+            3.15rem - navbar total height in `NavBar.svelte` (`2em` height + `0.65em` top + `0.5em` bottom padding; no desktop 30px titlebar on web)
             1rem    - `.listsHolder` top padding (`0.5rem`) + desired bottom gap above the scrollbar (`0.5rem`)
             10px    - bottom horizontal scrollbar height (`::-webkit-scrollbar` in `index.html`)
         */
-        max-height: calc(100vh - 30px - 2.75rem - 1rem - 10px);
+        max-height: calc(100vh - 3.15rem - 1rem - 10px);
+        max-height: calc(100dvh - 3.15rem - 1rem - 10px);
         background-color: rgba(var(--background-color-rgb-values), 0.3);
         backdrop-filter: blur(10px);
         border-radius: 4px;
@@ -276,7 +276,7 @@
 
     /* Handle */
     ::-webkit-scrollbar-thumb {
-        background-color: rgba(var(--background-color-rgb-values), 0.3);
+        background-color: rgba(var(--main-text-rgb-values), 0.1);
         cursor: default;
     }
 

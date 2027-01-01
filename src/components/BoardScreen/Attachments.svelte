@@ -244,6 +244,7 @@
         overflow: hidden;
         height: 100%;
         width: 7em;
+        flex-shrink: 0;
         border-radius: inherit;
         background-color: var(--border);
         display: flex;
@@ -302,6 +303,8 @@
 
     .titleAndActionsHolder {
         height: 100%;
+        flex: 1;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -310,12 +313,19 @@
     .titleAndActionsHolder p {
         text-overflow: ellipsis;
         width: max(min(calc(100vw - 34em), 26em), 13em);
+        max-width: 100%;
         overflow: hidden;
         margin: 0;
         font-weight: bold;
         white-space: nowrap;
         cursor: pointer;
         transition: 0.2s;
+    }
+
+    @media only screen and (max-width: 768px) {
+        .titleAndActionsHolder p {
+            width: 100%;
+        }
     }
 
     :global(.titleAndActionsHolderCardFullscreen p) {

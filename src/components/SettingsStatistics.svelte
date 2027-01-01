@@ -2409,4 +2409,15 @@
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+
+    @media only screen and (max-width: 768px) {
+        .statsGrid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .twoColGrid,
+        .highlightsGrid {
+            grid-template-columns: 1fr;
+        }
+    }
 </style>

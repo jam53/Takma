@@ -900,11 +900,15 @@
         .popup {
             width: calc(100vw - 2rem);
             max-width: calc(100vw - 2rem);
+            max-height: 85dvh;
             box-sizing: border-box;
         }
 
+        /* Stack the sidebar below the card body and center it at its natural width (matching the
+           original web preview) instead of stretching action buttons edge-to-edge. */
         .bottomPart {
             flex-flow: column;
+            align-items: center;
         }
 
         .cardMainAreaHolder {
@@ -912,7 +916,6 @@
         }
 
         .cardActionsHolder {
-            width: 100%;
             position: static;
         }
     }

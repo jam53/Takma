@@ -775,6 +775,12 @@
                             }}
                         />
                     </section>
+
+                    {#if installedVersion}
+                        <div class="mobileVersionFooter">
+                            <span class="versionText">Takma {installedVersion} ({build})</span>
+                        </div>
+                    {/if}
                 </div>
             </div>
         </div>
@@ -1504,5 +1510,107 @@
     [type=checkbox]:checked::before {
         box-shadow: none;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 20 20'%3E %3Cpath d='M15.88 8.29L10 14.17l-1.88-1.88a.996.996 0 1 0-1.41 1.41l2.59 2.59c.39.39 1.02.39 1.41 0L17.3 9.7a.996.996 0 0 0 0-1.41c-.39-.39-1.03-.39-1.42 0z' fill='%23fff'/%3E %3C/svg%3E");
+    }
+
+    .mobileVersionFooter {
+        display: none;
+    }
+
+    /* Collapse the fixed 13.5em desktop sidebar into a horizontal scrollable tab bar on mobile
+       so the settings content keeps the full popup width. */
+    @media only screen and (max-width: 768px) {
+        .popup {
+            width: calc(100vw - 1.5rem);
+            height: min(44em, 88dvh);
+            padding: 0.85rem;
+            box-sizing: border-box;
+        }
+
+        .settingsLayout {
+            flex-direction: column;
+        }
+
+        .sidebar {
+            width: 100%;
+            border-right: none;
+            border-bottom: 2px solid var(--border);
+            padding: 0.4em 0;
+            flex-direction: row;
+            align-items: center;
+            overflow-x: auto;
+            scrollbar-width: none;
+            gap: 0.5em;
+        }
+
+        .sidebar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .toc {
+            flex-direction: row;
+            gap: 0.25em;
+            flex-shrink: 0;
+        }
+
+        .tocItem {
+            white-space: nowrap;
+            border-left: none;
+            border-bottom: 3px solid transparent;
+            padding: 0.4em 0.65em;
+            font-size: 0.9em;
+        }
+
+        .tocItem.active {
+            border-left-color: transparent;
+            border-bottom-color: var(--accent);
+        }
+
+        .sidebar .versionFooter {
+            display: none;
+        }
+
+        .mobileVersionFooter {
+            display: block;
+            margin-top: 1em;
+            padding-top: 0.75em;
+            border-top: 2px solid var(--border);
+            font-size: 0.8em;
+            text-align: center;
+        }
+
+        .content {
+            padding: 0 0.25em 1.25em 0.25em;
+        }
+
+        .settingRow {
+            flex-wrap: wrap;
+            gap: 0.55em;
+            padding: 0.55em 0.25em;
+        }
+
+        .dropdownTrigger {
+            min-width: 9em;
+            max-width: 100%;
+        }
+
+        .dropdownMenu {
+            max-width: calc(100vw - 3rem);
+        }
+
+        .rangeControls {
+            width: 100%;
+            justify-content: space-between;
+        }
+
+        .sliderTrackWrapper {
+            flex: 1;
+            width: auto;
+            min-width: 6em;
+        }
+
+        .rangeValue {
+            width: auto;
+            min-width: 4.2em;
+        }
     }
 </style>

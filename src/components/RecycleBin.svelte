@@ -1585,4 +1585,26 @@
     .dropdownChevron.rotated {
         transform: rotate(-180deg);
     }
+
+    @media only screen and (max-width: 768px) {
+        .popup {
+            width: calc(100vw - 1.5rem);
+            height: min(40em, 88dvh);
+            padding: 0.85rem;
+            box-sizing: border-box;
+        }
+
+        .searchInput {
+            width: 100%;
+            min-width: 0;
+        }
+
+        .trashRow {
+            flex-wrap: wrap;
+        }
+
+        .itemOrigin {
+            max-width: 100%;
+        }
+    }
 </style>

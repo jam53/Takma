@@ -213,8 +213,11 @@
         padding: 1rem;
         border-radius: 0.5rem;
         box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.3);
+        box-sizing: border-box;
+        max-width: calc(100vw - 1.5rem);
 
         max-height: 80vh;
+        max-height: 85dvh;
         overflow: auto;
     }
 
@@ -227,6 +230,12 @@
         gap: 5em;
         justify-content: space-between;
         align-items: center;
+    }
+
+    @media only screen and (max-width: 768px) {
+        .titleDiv {
+            gap: 1em;
+        }
     }
 
     .titleDiv svg {

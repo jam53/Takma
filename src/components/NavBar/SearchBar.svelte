@@ -156,4 +156,13 @@
         height: auto;
         padding: 5px;
     }
+
+    @media only screen and (max-width: 768px) {
+        .containingDiv:hover .searchBar,
+        .containingDiv:focus-within .searchBar,
+        .containingDiv.active .searchBar,
+        .searchBar:focus {
+            min-width: 8.5em;
+        }
+    }
 </style>

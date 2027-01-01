@@ -333,4 +333,12 @@
         text-decoration-line: underline;
         text-decoration-color: var(--main-text);
     }
+
+    @media only screen and (max-width: 768px) {
+        .searchBox {
+            right: 0.75rem;
+            width: calc(100vw - 1.5rem);
+            box-sizing: border-box;
+        }
+    }
 </style>

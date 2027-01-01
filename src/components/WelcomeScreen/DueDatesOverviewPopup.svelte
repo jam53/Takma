@@ -637,4 +637,26 @@
     .ec-wrapper :global(.ec-event-secondary) {
         font-weight: 300;
     }
+
+    @media only screen and (max-width: 768px) {
+        .popup {
+            width: calc(100vw - 1.5rem);
+            max-width: calc(100vw - 1.5rem);
+            max-height: 85dvh;
+            padding: 0.85rem;
+        }
+
+        .titleDiv {
+            gap: 1em;
+        }
+
+        .ec-wrapper {
+            width: 100%;
+        }
+
+        .ec-wrapper :global(.ec-toolbar) {
+            flex-wrap: wrap;
+            gap: 0.4em;
+        }
+    }
 </style>

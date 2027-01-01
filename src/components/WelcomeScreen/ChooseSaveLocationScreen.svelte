@@ -353,7 +353,15 @@
 
     @media only screen and (max-width: 768px) {
         .licenseAgreement {
-            padding-bottom: 1.5em;
+            padding-bottom: max(2em, env(safe-area-inset-bottom));
+        }
+
+        .description {
+            margin: 0 1em;
+        }
+
+        .description pre {
+            padding: 0.85em 1em;
         }
     }
 

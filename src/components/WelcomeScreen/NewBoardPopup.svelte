@@ -238,6 +238,7 @@
     }
 
     .selectedImgHolder {
+        position: relative;
         display: flex;
         height: 12em;
         justify-content: center;
@@ -246,7 +247,7 @@
 
     .selectedImgHolder img {
         position: absolute;
-        width: 22.5em;
+        width: min(22.5em, 100%);
         height: inherit;
         border-radius: 1em;
     }
@@ -317,6 +318,19 @@
 
     .createButton:hover {
         background: var(--accent-button-hover);
+    }
+
+    @media only screen and (max-width: 768px) {
+        .popup {
+            width: calc(100vw - 1.5rem);
+            max-width: calc(100vw - 1.5rem);
+            max-height: 85dvh;
+            box-sizing: border-box;
+        }
+
+        .titleDiv {
+            gap: 1em;
+        }
     }
 
     [type=checkbox] {
