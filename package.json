@@ -1,8 +1,8 @@
 {
     "name": "Takma",
     "private": true,
-    "version": "1.8.1",
-    "build": 875,
+    "version": "1.9.0",
+    "build": 876,
     "type": "module",
     "scripts": {
         "dev": "vite",

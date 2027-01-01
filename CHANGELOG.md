@@ -5,6 +5,78 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2027-01-01
+### Added
+- Add settings screen and workspace statistics dashboard. ([622994bb](https://github.com/jam53/Takma/commit/622994bba7d9e8bcfd21d7790a4d5d9a6740393b))
+- (recycle-bin): Add recycle bin with undo, preview, and auto-purge. ([2b4a5d6d](https://github.com/jam53/Takma/commit/2b4a5d6dc7ce9e9ba763d4faf23fd2fb1f282274))
+- (recycle-bin): Open attachment in default app when clicking its preview. ([4fa88270](https://github.com/jam53/Takma/commit/4fa8827002156001a6b8ca2f1d0033d633600c12))
+- (i18n): Add 38 new display languages. ([93a2ad4b](https://github.com/jam53/Takma/commit/93a2ad4ba1a4e0905d657ece1544cb83b3c3317f))
+- (tiptap): Add inline slash command palette, Tab-to-select, and rotating command tip. ([840b0ebc](https://github.com/jam53/Takma/commit/840b0ebc84ee1f109570ce9d159c242cc94b48fe))
+- (tiptap): Style task list checkboxes to match checklists and strike through checked items. ([83ef11b0](https://github.com/jam53/Takma/commit/83ef11b030c4a5cb91cc6172a6555aaf86939847))
+- (tiptap): Support linking to local files, folders, and attachments in descriptions. ([6afc82ff](https://github.com/jam53/Takma/commit/6afc82ffde0b4bd4831dce2a67bd15fdff06d84e))
+- (attachments): Generate and display cached thumbnails for video attachments. ([28c6c283](https://github.com/jam53/Takma/commit/28c6c28375b897b7d17c24d927519767386b47c1))
+- (search): Tighten fuzzy matching, rank results by relevance, and show match context. ([58fd1c84](https://github.com/jam53/Takma/commit/58fd1c8492c050e2eaa745a4229700bfaf0fe15d))
+- (due-dates-overview): Color due dates by their card's first label color. ([cb8cc4ff](https://github.com/jam53/Takma/commit/cb8cc4ffe9ff215ec95a70f75775cf8a0bc4a073))
+- (due-dates-overview): Remember last selected list/calendar view and day/week/month mode. ([4bf159eb](https://github.com/jam53/Takma/commit/4bf159eb9d356e8e4dd39dd05519f84e34088eb1))
+- (card-details): Auto-focus description when opening an empty card. ([488a8565](https://github.com/jam53/Takma/commit/488a85658e17d64677f88b46644732bef328f930))
+- Add shared-element expand/shrink transition for opening and closing boards. ([aa608a4c](https://github.com/jam53/Takma/commit/aa608a4c2b526a40de560dbfc8cb64f7ed78fed6))
+- (welcome-screen): Animate board tile reordering, pinning, and archiving. ([80d7ca34](https://github.com/jam53/Takma/commit/80d7ca34bf46747c3925b72a7844d7866c98b692))
+- (checklists): Animate checklist and todo additions, removals, and drag reordering. ([4e8e30fe](https://github.com/jam53/Takma/commit/4e8e30fec08d97b9e9fddebd2b16c9562e22c000))
+- (card): Animate card completion state on board cards. ([09a4f43a](https://github.com/jam53/Takma/commit/09a4f43a33be0cf70ec40940d24f08d23d037912))
+- (due-date-chip): Animate due date banner consistently with completed banner. ([6f0ee249](https://github.com/jam53/Takma/commit/6f0ee249045e7659868fc084dfbcf50a7552710b))
+- (card-details): Animate label pill additions, removals, and row slide. ([b493d0a6](https://github.com/jam53/Takma/commit/b493d0a6c58c38773843ceb4888de40693815c0f))
+- (card-details): Fade editor mode switches and `takma://` card navigation. ([4e12d869](https://github.com/jam53/Takma/commit/4e12d86987d18e433bb068c42766dc50c7038441))
+- (due-dates-overview): Animate modal resize and fade on List/Calendar toggle. ([77256519](https://github.com/jam53/Takma/commit/7725651949b7459824e6e29692711e634aecb084))
+- (navbar): Fade title when navigating between welcome screen and board. ([8cfc038e](https://github.com/jam53/Takma/commit/8cfc038edfd9186f72192446a73cda06a025a8df))
+- (new-board-popup): Slide "save background image" option in and out. ([c07b7d88](https://github.com/jam53/Takma/commit/c07b7d8810795d3153a394fa49939d29da222acb))
+- (new-board-popup): Add radial bleed transition when switching background previews. ([9a075c1d](https://github.com/jam53/Takma/commit/9a075c1d1a7bc00acd221cb48f2e8dcb19250ab2))
+- (statistics): Animate heatmap day-inspector strip open, close, and day switches. ([14596705](https://github.com/jam53/Takma/commit/145967050d223814d754b467b35eb8cae91bd93f))
+- (choose-save-location): Add entrance animation to `ChooseSaveLocationScreen`. ([870172ee](https://github.com/jam53/Takma/commit/870172eec882e60e5cb5629f8d43f2fb44d4f764))
+
+### Changed
+- (i18n): Split translations into lazy-loaded locale files and add searchable language pickers. ([64ac77be](https://github.com/jam53/Takma/commit/64ac77be4c89b10fae79354265476f5040e27aed))
+- (board-screen): Reduce board opening stutter and start list transitions sooner. ([93782eb6](https://github.com/jam53/Takma/commit/93782eb618526ca69e9bdc21a503bafe5745fea6))
+- (tiptap): Reduce overhead on card open, typing, and text color picking. ([8e3363a3](https://github.com/jam53/Takma/commit/8e3363a3e61f1fd6ba1afa200d7abb17c5bc87e7))
+- (welcome-screen): Pre-decode board backgrounds on hover with LRU cache. ([9529580c](https://github.com/jam53/Takma/commit/9529580cbee4f8fd56efa6829967daa9e6eec731))
+- (board-screen): Mount `BoardScreen` earlier during board expand transition. ([f6a59a12](https://github.com/jam53/Takma/commit/f6a59a12a192afcab6d8728e923232fc3b278163))
+- Animate expand and collapse for add card and add list buttons. ([7a4d325e](https://github.com/jam53/Takma/commit/7a4d325e5d311160afa6403c4e7ec3ad7c164dc8))
+- (navbar): Normalize optical spacing across navbar icons. ([c59df5dc](https://github.com/jam53/Takma/commit/c59df5dc74f5cded4ea81d5f288ed879a45a26dd))
+- (card-details): Let long label pills fill full line width. ([f140f50d](https://github.com/jam53/Takma/commit/f140f50df2e86489f32e7ef4cdd91ca813b03917))
+- (macos): Add ad-hoc code signing for Apple Silicon builds. ([8d5c3100](https://github.com/jam53/Takma/commit/8d5c3100233decb008230db40bbbb0fa25c4381b))
+- Update dependencies. ([1cea2a00](https://github.com/jam53/Takma/commit/1cea2a00cc1a15f6832d0a16b4611191f6b5c9b3))
+
+### Fixed
+- (board-screen): Fix shuffling lists freezing the app in a reactive loop. ([e85cbc63](https://github.com/jam53/Takma/commit/e85cbc632768fbdfae16465125c260810a8d14eb))
+- (onboarding): Fix onboarding restarting and leaving behind the demo board after completion. ([cdee4cbc](https://github.com/jam53/Takma/commit/cdee4cbcb45d85fcfec44db351f012e4a0a6961a))
+- Fix onboarding failing when bundled background images are missing. ([db2c630f](https://github.com/jam53/Takma/commit/db2c630fe632faf7e6bc790574bd29f35e4978ba))
+- Fix board backgrounds and local images failing to load on Linux. ([5737021f](https://github.com/jam53/Takma/commit/5737021f4f4f8c43712826c61ca6104bf71e23d5))
+- (welcome-screen): Fix board area staying dimmed and unclickable after returning from a board. ([6ac4ca3c](https://github.com/jam53/Takma/commit/6ac4ca3c9098d4b8524a42454c152257fc9fecb7))
+- (board-screen): Prevent filtered-out cards from being deleted when dragging cards while filters are active. ([39337320](https://github.com/jam53/Takma/commit/393373204be3d095501ea54744118f10e805f6ca))
+- (tiptap): Fix pasting images copied from Discord or browsers inserting expiring external URLs instead of saving locally. ([360db780](https://github.com/jam53/Takma/commit/360db7804deb4639cf19386a5b3516f2e2c0cfa6))
+- (tiptap): Fix bold, italic, underline, and strikethrough breaking or accumulating backslashes when saved inside colored text or mid-word. ([2bdb7ae0](https://github.com/jam53/Takma/commit/2bdb7ae0e6b50060b4e4156c274fc57a4ffbbf5c))
+- (tiptap): Prevent hidden floating and bubble menus from reserving layout space. ([e1948e5e](https://github.com/jam53/Takma/commit/e1948e5e395f8e3380c12728d87b67777bafc2b2))
+- (card): Fix `Ctrl+F` find-in-page highlights showing a strikethrough on incomplete cards. ([3ccfbae3](https://github.com/jam53/Takma/commit/3ccfbae39ea373a152b2c581898dccb198afc379))
+- (card): Fix card labels lingering briefly on Shift+hover quick delete before disappearing. ([a761a449](https://github.com/jam53/Takma/commit/a761a449b855832ee49417a923197578ab9f9918))
+- Fix popup backdrop blur leaving unblurred slivers in the four window corners. ([d0cdf802](https://github.com/jam53/Takma/commit/d0cdf8021534037a87d358a48bf42089aa25edee))
+- (due-dates-overview): Flip font weight hierarchy between card titles and board/list names. ([41992da7](https://github.com/jam53/Takma/commit/41992da7fbc157016cca4403c6a6c407d43a66eb))
+- (due-dates-overview-popup): Place card title before board/list title for better UX and add hover tooltip for long titles. ([0c417f13](https://github.com/jam53/Takma/commit/0c417f13daa42d2e839d3b8e7fe9c58c95a89f30))
+- (checklists): Align checkboxes and icons with the first line of multi-line todos. ([25fd8605](https://github.com/jam53/Takma/commit/25fd8605bfade8f2b6b892c7a297d460d502c909))
+- (checklists): Fix checklist titles breaking mid-word instead of wrapping at word boundaries. ([94a3d99e](https://github.com/jam53/Takma/commit/94a3d99eb867dd86ffdbd5c035ca4b68a138eb4d))
+- (checklists): Prevent deleted checklists and todos animation from overlapping content below. ([208ef39e](https://github.com/jam53/Takma/commit/208ef39e89096046388adad59fe264a12e683fd4))
+- (board-button): Fix 1-2px unblurred line showing at the bottom of board tiles on scaled displays. ([c1cf5451](https://github.com/jam53/Takma/commit/c1cf5451d9dafcb6505167606056faedc210cb89))
+- (search-bar): Fix search bar staying highlighted after Escape and reopening search tips on Alt+Tab. ([00fba52e](https://github.com/jam53/Takma/commit/00fba52e6034cd30cc367c8e11638492591c7154))
+- Fix 24-hour version check drifting or stalling after PC sleep. ([277f584f](https://github.com/jam53/Takma/commit/277f584f20eb7d315d8f612311919c2390aea2ae))
+- Fix moving the save directory across drives or partitions failing. ([7c84c848](https://github.com/jam53/Takma/commit/7c84c8487eab5d41a22ba274bbc4f82faf56fea4))
+- (i18n): Polish and correct existing non-English translations. ([279730d2](https://github.com/jam53/Takma/commit/279730d29ef94d1034e43d041ed149b229669f9d))
+- Fix lists on board screen leaving excess empty space above the bottom scrollbar. ([98e87cd9](https://github.com/jam53/Takma/commit/98e87cd92e9e429f161a25f3c4d8f3176d429f87))
+- Fix hover drop shadow on first and last cards in lists on board screen being cut off. ([043fb806](https://github.com/jam53/Takma/commit/043fb806ecfc2113237c7e678761502da12c3302))
+- (card-details): Fix sidebar buttons being too wide. ([369043fd](https://github.com/jam53/Takma/commit/369043fd7d2734c623f1a20c667f7044f2968074))
+- Smooth out jittery and unreliable dragging of cards on board screen. ([fafbdf87](https://github.com/jam53/Takma/commit/fafbdf87ca57ba12590810460e41c9759aaa844d))
+- (welcome-screen): Prevent welcome screen bottom cutoff when window is maximized. ([ca51919c](https://github.com/jam53/Takma/commit/ca51919cc053ab3cb0862d74d8e7ec20deb23814))
+- Ignore `src-tauri` folder in Vite watcher to prevent `EBUSY` locks. ([189a1f51](https://github.com/jam53/Takma/commit/189a1f5114563faf46b4858dfb6f2c2e61e5c5a7))
+- (takma-link): Fix clicking a Takma link in a card description crashing the app if cards on the board have labels. ([887fcb69](https://github.com/jam53/Takma/commit/887fcb692f6da84732885c90abfdaa45a5c459b5))
+- (takma-link): Prevent board links from displaying empty space in place of card title. ([95ee5e77](https://github.com/jam53/Takma/commit/95ee5e77d5c44a78a97bfb3f84c3340a02d27ef9))
+
 ## [1.8.1] - 2026-06-30
 ### Added
 - (due-dates-overview-popup): Migrate calendar view from schedule-x to event-calendar and add all-day due date support. ([8d247ec9](https://github.com/jam53/Takma/commit/8d247ec95a1a54a00bd5209f4d20b30982cc4960))
@@ -708,6 +780,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial commit. ([b28d9a78](https://github.com/jam53/Takma/commit/b28d9a783ffcb7ff30e67e8a11677c66f28667e4))
 
 <!-- Link Definitions -->
+[1.9.0]: https://github.com/jam53/Takma/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/jam53/Takma/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/jam53/Takma/compare/v1.7.6...v1.8.0
 [1.7.6]: https://github.com/jam53/Takma/compare/v1.7.5...v1.7.6
