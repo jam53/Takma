@@ -242,7 +242,7 @@ const id: Translation = {
     processingImage: "Memproses gambar #images_names#",
     processedImage: "Gambar #image_name# selesai diproses",
     urlOfImage: "URL gambar:",
-    urlOfLink: "URL tautan:",
+    urlOfLink: "Masukkan URL web atau jalur ke file atau folder lokal:",
     onlyImageFilesSupported: "Hanya file gambar yang didukung. Format file yang didukung: $|00|$.",
     bold: "Tebal",
     italic: "Miring",

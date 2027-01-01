@@ -242,7 +242,7 @@ const sl: Translation = {
     processingImage: "Obdelava slike #images_names#",
     processedImage: "Obdelana slika #image_name#",
     urlOfImage: "URL slike:",
-    urlOfLink: "URL povezave:",
+    urlOfLink: "Vnesite spletni naslov (URL) ali pot do lokalne datoteke oziroma mape:",
     onlyImageFilesSupported: "Podprte so samo slikovne datoteke. Podprte oblike datotek so: $|00|$.",
     bold: "Krepko",
     italic: "Ležeče",

@@ -242,7 +242,7 @@ const da: Translation = {
     processingImage: "Behandler billede #images_names#",
     processedImage: "Behandlede billede #image_name#",
     urlOfImage: "URL til billedet:",
-    urlOfLink: "URL til linket:",
+    urlOfLink: "Indtast en web-URL eller en sti til en lokal fil eller mappe:",
     onlyImageFilesSupported: "Kun billedfiler understøttes. Understøttede filformater er: $|00|$.",
     bold: "Fed",
     italic: "Kursiv",

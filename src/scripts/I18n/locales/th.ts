@@ -242,7 +242,7 @@ const th: Translation = {
     processingImage: "กำลังประมวลผลรูปภาพ #images_names#",
     processedImage: "ประมวลผลรูปภาพ #image_name# แล้ว",
     urlOfImage: "URL ของรูปภาพ:",
-    urlOfLink: "URL ของลิงก์:",
+    urlOfLink: "ป้อน URL เว็บ หรือเส้นทางไปยังไฟล์หรือโฟลเดอร์ในเครื่อง:",
     onlyImageFilesSupported: "รองรับเฉพาะไฟล์รูปภาพเท่านั้น รูปแบบไฟล์ที่รองรับคือ: $|00|$",
     bold: "ตัวหนา",
     italic: "ตัวเอียง",

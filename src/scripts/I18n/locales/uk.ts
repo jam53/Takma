@@ -242,7 +242,7 @@ const uk: Translation = {
     processingImage: "Обробка зображення #images_names#",
     processedImage: "Зображення оброблено #image_name#",
     urlOfImage: "URL-адреса зображення:",
-    urlOfLink: "URL-адреса посилання:",
+    urlOfLink: "Введіть веб-адресу (URL) або шлях до локального файлу чи папки:",
     onlyImageFilesSupported: "Підтримуються лише файли зображень. Підтримувані формати: $|00|$.",
     bold: "Жирний",
     italic: "Курсив",

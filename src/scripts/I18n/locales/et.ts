@@ -242,7 +242,7 @@ const et: Translation = {
     processingImage: "Pildi töötlemine #images_names#",
     processedImage: "Töödeldud pilt #image_name#",
     urlOfImage: "Pildi URL:",
-    urlOfLink: "Lingi URL:",
+    urlOfLink: "Sisesta veebiaadress (URL) või kohaliku faili või kausta tee:",
     onlyImageFilesSupported: "Toetatud on ainult pildifailid. Toetatud failivormingud on: $|00|$.",
     bold: "Paks",
     italic: "Kursiiv",

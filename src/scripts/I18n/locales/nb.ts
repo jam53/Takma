@@ -242,7 +242,7 @@ const nb: Translation = {
     processingImage: "Behandler bilde #images_names#",
     processedImage: "Behandlet bilde #image_name#",
     urlOfImage: "Bildets URL:",
-    urlOfLink: "Lenkens URL:",
+    urlOfLink: "Skriv inn en nettadresse (URL) eller en bane til en lokal fil eller mappe:",
     onlyImageFilesSupported: "Kun bildefiler støttes. Støttede filformater er: $|00|$.",
     bold: "Fet",
     italic: "Kursiv",

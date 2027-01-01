@@ -242,7 +242,7 @@ const te: Translation = {
     processingImage: "#images_names# చిత్రం ప్రాసెస్ అవుతోంది",
     processedImage: "#image_name# చిత్రం ప్రాసెస్ చేయబడింది",
     urlOfImage: "చిత్రం యొక్క URL:",
-    urlOfLink: "లింక్ యొక్క URL:",
+    urlOfLink: "వెబ్ URL లేదా స్థానిక ఫైల్ లేదా ఫోల్డర్ మార్గాన్ని నమోదు చేయండి:",
     onlyImageFilesSupported: "కేవలం చిత్ర ఫైళ్లకు మాత్రమే మద్దతు ఉంది. మద్దతు ఉన్న ఫైల్ ఫార్మాట్లు: $|00|$.",
     bold: "బోల్డ్",
     italic: "ఇటాలిక్",

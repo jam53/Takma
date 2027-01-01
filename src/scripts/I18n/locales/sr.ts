@@ -242,7 +242,7 @@ const sr: Translation = {
     processingImage: "Обрада слике #images_names#",
     processedImage: "Обрађена слика #image_name#",
     urlOfImage: "URL слике:",
-    urlOfLink: "URL везе:",
+    urlOfLink: "Унесите веб-адресу (URL) или путању до локалне датотеке или фасцикле:",
     onlyImageFilesSupported: "Подржане су само сликовне датотеке. Подржани формати датотека су: $|00|$.",
     bold: "Подебљано",
     italic: "Курзив",

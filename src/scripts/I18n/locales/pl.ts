@@ -242,7 +242,7 @@ const pl: Translation = {
     processingImage: "Przetwarzanie obrazu #images_names#",
     processedImage: "Przetworzono obraz #image_name#",
     urlOfImage: "Adres URL obrazu:",
-    urlOfLink: "Adres URL linku:",
+    urlOfLink: "Wpisz adres URL lub ścieżkę do lokalnego pliku albo folderu:",
     onlyImageFilesSupported: "Obsługiwane są wyłącznie pliki graficzne. Obsługiwane formaty to: $|00|$.",
     bold: "Pogrubienie",
     italic: "Kursywa",

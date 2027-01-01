@@ -242,7 +242,7 @@ const tr: Translation = {
     processingImage: "Görsel işleniyor: #images_names#",
     processedImage: "Görsel işlendi: #image_name#",
     urlOfImage: "Görsel URL'si:",
-    urlOfLink: "Bağlantı URL'si:",
+    urlOfLink: "Bir web URL'si veya yerel bir dosya ya da klasör yolu girin:",
     onlyImageFilesSupported: "Yalnızca görsel dosyaları desteklenir. Desteklenen dosya biçimleri: $|00|$.",
     bold: "Kalın",
     italic: "İtalik",

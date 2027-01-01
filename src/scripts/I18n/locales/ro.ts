@@ -242,7 +242,7 @@ const ro: Translation = {
     processingImage: "Se procesează imaginea #images_names#",
     processedImage: "Imaginea #image_name# a fost procesată",
     urlOfImage: "URL-ul imaginii:",
-    urlOfLink: "URL-ul linkului:",
+    urlOfLink: "Introduceți o adresă URL web sau calea către un fișier sau folder local:",
     onlyImageFilesSupported: "Sunt acceptate doar fișierele imagine. Formatele acceptate sunt: $|00|$.",
     bold: "Aldin",
     italic: "Cursiv",

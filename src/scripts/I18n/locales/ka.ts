@@ -242,7 +242,7 @@ const ka: Translation = {
     processingImage: "სურათის დამუშავება: #images_names#",
     processedImage: "სურათი დამუშავდა: #image_name#",
     urlOfImage: "სურათის URL:",
-    urlOfLink: "ბმულის URL:",
+    urlOfLink: "შეიყვანეთ ვებ-მისამართი (URL) ან ლოკალური ფაილის ან საქაღალდის მისამართი:",
     onlyImageFilesSupported: "მხარდაჭერილია მხოლოდ სურათის ფაილები. მხარდაჭერილი ფორმატებია: $|00|$.",
     bold: "მუქი",
     italic: "დახრილი",

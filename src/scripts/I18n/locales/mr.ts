@@ -242,7 +242,7 @@ const mr: Translation = {
     processingImage: "प्रतिमेवर प्रक्रिया सुरू आहे #images_names#",
     processedImage: "प्रतिमेवर प्रक्रिया पूर्ण झाली #image_name#",
     urlOfImage: "प्रतिमेचा URL:",
-    urlOfLink: "लिंकचा URL:",
+    urlOfLink: "वेब URL किंवा स्थानिक फाइल किंवा फोल्डरचा मार्ग प्रविष्ट करा:",
     onlyImageFilesSupported: "केवळ प्रतिमा फाइल्स समर्थित आहेत. समर्थित फाइल फॉरमॅट्स आहेत: $|00|$.",
     bold: "ठळक",
     italic: "तिरके",

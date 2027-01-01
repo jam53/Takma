@@ -242,7 +242,7 @@ const vi: Translation = {
     processingImage: "Đang xử lý ảnh #images_names#",
     processedImage: "Đã xử lý ảnh #image_name#",
     urlOfImage: "URL của hình ảnh:",
-    urlOfLink: "URL của liên kết:",
+    urlOfLink: "Nhập URL web hoặc đường dẫn tới tệp hoặc thư mục cục bộ:",
     onlyImageFilesSupported: "Chỉ hỗ trợ tệp hình ảnh. Các định dạng tệp được hỗ trợ gồm: $|00|$.",
     bold: "In đậm",
     italic: "In nghiêng",

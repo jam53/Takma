@@ -2052,6 +2052,7 @@ export class TakmaData
                 files.push(...card.attachments.map(attachment => attachment.getFilename()));
                 files.push(card.coverImage.getFilename());
                 files.push(...(await this.getAllLocalMarkdownImagesInCardDescription(card)).map(img => img.getFilename()));
+                files.push(...this.getAllLocalMarkdownLinksInCardDescription(card).map(link => link.getFilename()));
             }
         }
 
@@ -2066,6 +2067,7 @@ export class TakmaData
                     files.push(...card.attachments.map(attachment => attachment.getFilename()));
                     files.push(card.coverImage.getFilename());
                     files.push(...(await this.getAllLocalMarkdownImagesInCardDescription(card)).map(img => img.getFilename()));
+                    files.push(...this.getAllLocalMarkdownLinksInCardDescription(card).map(link => link.getFilename()));
                 }
             }
             else if (trashedItem.type === "card" && trashedItem.originalBoardId === boardId)
@@ -2073,6 +2075,7 @@ export class TakmaData
                 files.push(...trashedItem.card.attachments.map(attachment => attachment.getFilename()));
                 files.push(trashedItem.card.coverImage.getFilename());
                 files.push(...(await this.getAllLocalMarkdownImagesInCardDescription(trashedItem.card)).map(img => img.getFilename()));
+                files.push(...this.getAllLocalMarkdownLinksInCardDescription(trashedItem.card).map(link => link.getFilename()));
             }
             else if (trashedItem.type === "attachment" && trashedItem.originalBoardId === boardId)
             {
@@ -2121,6 +2124,42 @@ export class TakmaData
             [...card.description.matchAll(this.markdownImageLinkRegex)]
                 .map(match => match.groups?.imgSrc).filter(imgSrc => imgSrc !== undefined)
         )].filter(imgSrc => imgSrc.startsWith(SaveLoadManager.getBoardFilesDirectory()) || imgSrc.startsWith(tempDirPath)); //We only want to retain images that are stored in locations managed by Takma. I.e. Takma's save directory or Takma's temporary folder, not paths to image files somewhere else on disk nor http/https urls to images
+    }
+
+    /**
+     * Extracts all Takma-managed file paths referenced by regular Markdown links (`[label](path)`)
+     * in a card's description, so `removeDanglingAttachments()` does not delete files that are
+     * still linked from the description.
+     */
+    public getAllLocalMarkdownLinksInCardDescription(card: Card): string[]
+    {
+        const boardFilesDir = SaveLoadManager.getBoardFilesDirectory();
+        const linkRegex = /(?<!!)\[(?:[^\[\]\\]|\\.)*\]\((?:<(?<angleHref>[^>\r\n]+)>|(?<bareHref>(?:[^()\r\n]|\([^()\r\n]*\))+?))(?:\s+"[^"\r\n]*")?\)/g;
+
+        const paths = new Set<string>();
+        for (const match of card.description.matchAll(linkRegex)) {
+            let href = (match.groups?.angleHref ?? match.groups?.bareHref ?? "").trim();
+            if (!href) continue;
+
+            // Strip optional inline title when unbracketed (`path "title"`).
+            if (!match.groups?.angleHref) {
+                const titleMatch = href.match(/^(.+?)\s+"[^"\r\n]*"$/);
+                if (titleMatch) {
+                    href = titleMatch[1].trim();
+                }
+            }
+
+            const normalized = href.replace(/\\/g, "/");
+            if (normalized.startsWith(boardFilesDir)) {
+                try {
+                    paths.add(decodeURIComponent(normalized));
+                } catch {
+                    paths.add(normalized);
+                }
+            }
+        }
+
+        return [...paths];
     }
 
     /**

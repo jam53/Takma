@@ -242,7 +242,7 @@ const sk: Translation = {
     processingImage: "Spracováva sa obrázok #images_names#",
     processedImage: "Obrázok #image_name# bol spracovaný",
     urlOfImage: "URL adresa obrázka:",
-    urlOfLink: "URL adresa odkazu:",
+    urlOfLink: "Zadajte webovú adresu (URL) alebo cestu k lokálnemu súboru či priečinku:",
     onlyImageFilesSupported: "Podporované sú iba obrázkové súbory. Podporované formáty sú: $|00|$.",
     bold: "Tučné",
     italic: "Kurzíva",

@@ -242,7 +242,7 @@ const ta: Translation = {
     processingImage: "#images_names# படம் செயலாக்கப்படுகிறது",
     processedImage: "#image_name# படம் செயலாக்கப்பட்டது",
     urlOfImage: "படத்தின் URL:",
-    urlOfLink: "இணைப்பின் URL:",
+    urlOfLink: "இணைய URL அல்லது உள்ளூர் கோப்பு அல்லது கோப்புறையின் பாதையை உள்ளிடவும்:",
     onlyImageFilesSupported: "படக் கோப்புகள் மட்டுமே ஆதரிக்கப்படுகின்றன. ஆதரிக்கப்படும் கோப்பு வடிவங்கள்: $|00|$.",
     bold: "தடிமன்",
     italic: "சாய்வு",

@@ -242,7 +242,7 @@ const az: Translation = {
     processingImage: "Şəkil emal olunur: #images_names#",
     processedImage: "Şəkil emal olundu: #image_name#",
     urlOfImage: "Şəklin URL ünvanı:",
-    urlOfLink: "Keçidin URL ünvanı:",
+    urlOfLink: "Veb URL və ya yerli fayl və ya qovluq yolunu daxil edin:",
     onlyImageFilesSupported: "Yalnız şəkil faylları dəstəklənir. Dəstəklənən fayl formatları: $|00|$.",
     bold: "Qalın",
     italic: "Kursiv",

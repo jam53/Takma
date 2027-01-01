@@ -242,7 +242,7 @@ const pa: Translation = {
     processingImage: "#images_names# ਤਸਵੀਰ ਪ੍ਰੋਸੈਸ ਹੋ ਰਹੀ ਹੈ",
     processedImage: "#image_name# ਤਸਵੀਰ ਪ੍ਰੋਸੈਸ ਹੋ ਗਈ",
     urlOfImage: "ਤਸਵੀਰ ਦਾ URL:",
-    urlOfLink: "ਲਿੰਕ ਦਾ URL:",
+    urlOfLink: "ਵੈੱਬ URL ਜਾਂ ਲੋਕਲ ਫ਼ਾਈਲ ਜਾਂ ਫ਼ੋਲਡਰ ਦਾ ਪਾਥ ਦਰਜ ਕਰੋ:",
     onlyImageFilesSupported: "ਸਿਰਫ਼ ਤਸਵੀਰ ਫ਼ਾਈਲਾਂ ਹੀ ਸਮਰਥਿਤ ਹਨ। ਸਮਰਥਿਤ ਫ਼ਾਈਲ ਫਾਰਮੈਟ ਹਨ: $|00|$।",
     bold: "ਬੋਲਡ",
     italic: "ਇਟੈਲਿਕ",

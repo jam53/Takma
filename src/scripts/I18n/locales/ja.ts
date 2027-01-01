@@ -242,7 +242,7 @@ const ja: Translation = {
     processingImage: "画像 #images_names# を処理中",
     processedImage: "画像 #image_name# の処理が完了しました",
     urlOfImage: "画像のURL:",
-    urlOfLink: "リンクのURL:",
+    urlOfLink: "WebのURL、またはローカルファイル・フォルダのパスを入力してください：",
     onlyImageFilesSupported: "画像ファイルのみ対応しています。対応形式: $|00|$",
     bold: "太字",
     italic: "斜体",

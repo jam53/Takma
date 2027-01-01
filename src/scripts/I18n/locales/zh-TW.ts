@@ -242,7 +242,7 @@ const zhTW: Translation = {
     processingImage: "正在處理圖片 #images_names#",
     processedImage: "已處理圖片 #image_name#",
     urlOfImage: "圖片網址：",
-    urlOfLink: "連結網址：",
+    urlOfLink: "輸入網址（URL）或本機檔案／資料夾路徑：",
     onlyImageFilesSupported: "僅支援圖片檔案。支援的檔案格式為：$|00|$。",
     bold: "粗體",
     italic: "斜體",

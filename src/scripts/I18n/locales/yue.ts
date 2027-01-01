@@ -242,7 +242,7 @@ const yue: Translation = {
     processingImage: "處理緊圖片 #images_names#",
     processedImage: "處理完圖片 #image_name#",
     urlOfImage: "圖片網址：",
-    urlOfLink: "連結網址：",
+    urlOfLink: "輸入網址（URL）或者本地檔案／資料夾路徑：",
     onlyImageFilesSupported: "淨係支援圖片檔案。支援嘅檔案格式包括：$|00|$。",
     bold: "粗體",
     italic: "斜體",

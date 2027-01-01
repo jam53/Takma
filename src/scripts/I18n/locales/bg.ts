@@ -242,7 +242,7 @@ const bg: Translation = {
     processingImage: "Обработване на изображение #images_names#",
     processedImage: "Изображението #image_name# е обработено",
     urlOfImage: "URL адрес на изображението:",
-    urlOfLink: "URL адрес на връзката:",
+    urlOfLink: "Въведете уеб адрес (URL) или път до локален файл или папка:",
     onlyImageFilesSupported: "Поддържат се само файлове с изображения. Поддържаните формати са: $|00|$.",
     bold: "Удебелен",
     italic: "Курсив",

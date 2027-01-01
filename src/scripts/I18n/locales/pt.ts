@@ -242,7 +242,7 @@ const pt: Translation = {
     processingImage: "Processando imagem #images_names#",
     processedImage: "Imagem processada #image_name#",
     urlOfImage: "URL da imagem:",
-    urlOfLink: "URL do link:",
+    urlOfLink: "Insira um URL da web ou o caminho para um arquivo ou pasta local:",
     onlyImageFilesSupported: "Apenas arquivos de imagem são suportados. Os formatos compatíveis são: $|00|$.",
     bold: "Negrito",
     italic: "Itálico",

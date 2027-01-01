@@ -242,7 +242,7 @@ const sv: Translation = {
     processingImage: "Bearbetar bild #images_names#",
     processedImage: "Bearbetade bild #image_name#",
     urlOfImage: "Bildens URL:",
-    urlOfLink: "Länkens URL:",
+    urlOfLink: "Ange en webbadress (URL) eller sökvägen till en lokal fil eller mapp:",
     onlyImageFilesSupported: "Endast bildfiler stöds. Filformat som stöds är: $|00|$.",
     bold: "Fetstil",
     italic: "Kursiv",

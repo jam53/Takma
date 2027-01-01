@@ -242,7 +242,7 @@ const ko: Translation = {
     processingImage: "이미지 처리 중: #images_names#",
     processedImage: "이미지 처리 완료: #image_name#",
     urlOfImage: "이미지 URL:",
-    urlOfLink: "링크 URL:",
+    urlOfLink: "웹 URL 또는 로컬 파일·폴더 경로를 입력하세요:",
     onlyImageFilesSupported: "이미지 파일만 지원됩니다. 지원되는 파일 형식: $|00|$.",
     bold: "굵게",
     italic: "기울임",

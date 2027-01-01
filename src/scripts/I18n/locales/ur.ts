@@ -242,7 +242,7 @@ const ur: Translation = {
     processingImage: "تصویر پر کارروائی ہو رہی ہے #images_names#",
     processedImage: "تصویر پر کارروائی مکمل ہو گئی #image_name#",
     urlOfImage: "تصویر کا URL:",
-    urlOfLink: "لنک کا URL:",
+    urlOfLink: "ویب URL یا مقامی فائل یا فولڈر کا راستہ درج کریں:",
     onlyImageFilesSupported: "صرف تصویری فائلیں سپورٹ کی جاتی ہیں۔ سپورٹ کردہ فائل فارمیٹس یہ ہیں: $|00|$۔",
     bold: "جلی",
     italic: "ترچھا",

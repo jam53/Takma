@@ -242,7 +242,7 @@ const jv: Translation = {
     processingImage: "Ngolah gambar #images_names#",
     processedImage: "Gambar #image_name# wis diolah",
     urlOfImage: "URL gambar:",
-    urlOfLink: "URL tautan:",
+    urlOfLink: "Lebokake URL web utawa jalur menyang berkas utawa folder lokal:",
     onlyImageFilesSupported: "Mung berkas gambar sing didhukung. Format berkas sing didhukung yaiku: $|00|$.",
     bold: "Kandel",
     italic: "Miring",

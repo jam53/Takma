@@ -242,7 +242,7 @@ const nl: Translation = {
     processingImage: "Afbeelding #images_names# wordt verwerkt",
     processedImage: "Afbeelding #image_name# verwerkt",
     urlOfImage: "URL van de afbeelding:",
-    urlOfLink: "URL van de link:",
+    urlOfLink: "Voer een web-URL of een pad naar een lokaal bestand of een map in:",
     onlyImageFilesSupported: "Alleen afbeeldingsbestanden worden ondersteund. Ondersteunde bestandsindelingen: $|00|$.",
     bold: "Vet",
     italic: "Cursief",

@@ -242,7 +242,7 @@ const fa: Translation = {
     processingImage: "در حال پردازش تصویر #images_names#",
     processedImage: "تصویر #image_name# پردازش شد",
     urlOfImage: "نشانی (URL) تصویر:",
-    urlOfLink: "نشانی (URL) پیوند:",
+    urlOfLink: "یک نشانی وب (URL) یا مسیر یک فایل یا پوشه محلی وارد کنید:",
     onlyImageFilesSupported: "فقط فایل‌های تصویری پشتیبانی می‌شوند. قالب‌های پشتیبانی‌شده عبارت‌اند از: $|00|$.",
     bold: "ضخیم",
     italic: "کج",

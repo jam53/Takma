@@ -242,7 +242,7 @@ const is: Translation = {
     processingImage: "Vinn úr mynd #images_names#",
     processedImage: "Vann úr mynd #image_name#",
     urlOfImage: "Vefslóð myndar:",
-    urlOfLink: "Vefslóð tengils:",
+    urlOfLink: "Sláðu inn vefslóð (URL) eða slóð að staðbundinni skrá eða möppu:",
     onlyImageFilesSupported: "Aðeins myndskrár eru studdar. Studd skráarsnið eru: $|00|$.",
     bold: "Feitletrað",
     italic: "Skáletrað",

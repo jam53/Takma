@@ -242,7 +242,7 @@ const ru: Translation = {
     processingImage: "Обработка изображения #images_names#",
     processedImage: "Обработано изображение #image_name#",
     urlOfImage: "URL изображения:",
-    urlOfLink: "URL ссылки:",
+    urlOfLink: "Введите веб-адрес (URL) или путь к локальному файлу или папке:",
     onlyImageFilesSupported: "Поддерживаются только изображения. Допустимые форматы файлов: $|00|$.",
     bold: "Жирный",
     italic: "Курсив",

@@ -242,7 +242,7 @@ const mn: Translation = {
     processingImage: "#images_names# зургийг боловсруулж байна",
     processedImage: "#image_name# зургийг боловсрууллаа",
     urlOfImage: "Зургийн URL:",
-    urlOfLink: "Холбоосын URL:",
+    urlOfLink: "Вэб хаяг (URL) эсвэл дотоод файл, хавтасны замыг оруулна уу:",
     onlyImageFilesSupported: "Зөвхөн зургийн файлуудыг дэмжинэ. Дэмжигддэг файлын форматууд: $|00|$.",
     bold: "Тод",
     italic: "Налуу",

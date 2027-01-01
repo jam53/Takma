@@ -242,7 +242,7 @@ const fr: Translation = {
     processingImage: "Traitement de l'image #images_names#",
     processedImage: "Image traitée : #image_name#",
     urlOfImage: "URL de l'image :",
-    urlOfLink: "URL du lien :",
+    urlOfLink: "Saisissez une URL web ou le chemin d'un fichier ou dossier local :",
     onlyImageFilesSupported: "Seuls les fichiers image sont pris en charge. Formats pris en charge : $|00|$.",
     bold: "Gras",
     italic: "Italique",

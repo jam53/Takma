@@ -242,7 +242,7 @@ const ms: Translation = {
     processingImage: "Memproses imej #images_names#",
     processedImage: "Imej #image_name# telah diproses",
     urlOfImage: "URL imej:",
-    urlOfLink: "URL pautan:",
+    urlOfLink: "Masukkan URL web atau laluan ke fail atau folder setempat:",
     onlyImageFilesSupported: "Hanya fail imej disokong. Format fail yang disokong ialah: $|00|$.",
     bold: "Tebal",
     italic: "Condong",

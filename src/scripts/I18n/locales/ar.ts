@@ -242,7 +242,7 @@ const ar: Translation = {
     processingImage: "جارٍ معالجة الصورة #images_names#",
     processedImage: "تمت معالجة الصورة #image_name#",
     urlOfImage: "رابط الصورة:",
-    urlOfLink: "عنوان الرابط:",
+    urlOfLink: "أدخل عنوان ويب (URL) أو مسارًا لملف أو مجلد محلي:",
     onlyImageFilesSupported: "تُدعم ملفات الصور فقط. الصيغ المدعومة هي: $|00|$.",
     bold: "عريض",
     italic: "مائل",

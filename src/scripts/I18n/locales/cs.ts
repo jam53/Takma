@@ -242,7 +242,7 @@ const cs: Translation = {
     processingImage: "Zpracování obrázku #images_names#",
     processedImage: "Zpracován obrázek #image_name#",
     urlOfImage: "URL obrázku:",
-    urlOfLink: "URL odkazu:",
+    urlOfLink: "Zadejte webovou adresu (URL) nebo cestu k místnímu souboru či složce:",
     onlyImageFilesSupported: "Podporovány jsou pouze obrazové soubory. Podporované formáty souborů jsou: $|00|$.",
     bold: "Tučné",
     italic: "Kurzíva",

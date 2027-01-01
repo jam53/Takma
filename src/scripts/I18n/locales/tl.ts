@@ -242,7 +242,7 @@ const tl: Translation = {
     processingImage: "Pinoproseso ang larawan #images_names#",
     processedImage: "Naproseso na ang larawan #image_name#",
     urlOfImage: "URL ng larawan:",
-    urlOfLink: "URL ng link:",
+    urlOfLink: "Maglagay ng web URL o path sa isang lokal na file o folder:",
     onlyImageFilesSupported: "Mga file ng larawan lang ang sinusuportahan. Ang mga sinusuportahang format ng file ay: $|00|$.",
     bold: "Bold",
     italic: "Italic",

@@ -242,7 +242,7 @@ const fi: Translation = {
     processingImage: "Käsitellään kuvaa #images_names#",
     processedImage: "Kuva #image_name# käsitelty",
     urlOfImage: "Kuvan URL-osoite:",
-    urlOfLink: "Linkin URL-osoite:",
+    urlOfLink: "Syötä verkko-osoite (URL) tai paikallisen tiedoston tai kansion polku:",
     onlyImageFilesSupported: "Vain kuvatiedostoja tuetaan. Tuetut tiedostomuodot ovat: $|00|$.",
     bold: "Lihavointi",
     italic: "Kursivointi",

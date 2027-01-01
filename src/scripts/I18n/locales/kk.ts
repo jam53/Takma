@@ -242,7 +242,7 @@ const kk: Translation = {
     processingImage: "Сурет өңделуде: #images_names#",
     processedImage: "Сурет өңделді: #image_name#",
     urlOfImage: "Суреттің URL мекенжайы:",
-    urlOfLink: "Сілтеменің URL мекенжайы:",
+    urlOfLink: "Веб-URL немесе жергілікті файл не қалта жолын енгізіңіз:",
     onlyImageFilesSupported: "Тек сурет файлдарына қолдау көрсетіледі. Қолдау көрсетілетін файл пішімдері: $|00|$.",
     bold: "Қалың",
     italic: "Көлбеу",

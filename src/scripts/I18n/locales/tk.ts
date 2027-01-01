@@ -242,7 +242,7 @@ const tk: Translation = {
     processingImage: "#images_names# suraty işlenýär",
     processedImage: "#image_name# suraty işlendi",
     urlOfImage: "Suratyň URL salgysy:",
-    urlOfLink: "Baglanyşygyň URL salgysy:",
+    urlOfLink: "Web URL ýa-da ýerli faýl ýa-da bukja ýoluny giriziň:",
     onlyImageFilesSupported: "Diňe surat faýllary goldanylýar. Goldanylýan faýl formatlary: $|00|$.",
     bold: "Galyň",
     italic: "Ýapgyt",

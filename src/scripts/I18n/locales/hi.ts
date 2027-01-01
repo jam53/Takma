@@ -242,7 +242,7 @@ const hi: Translation = {
     processingImage: "छवि प्रोसेस हो रही है: #images_names#",
     processedImage: "छवि प्रोसेस हुई: #image_name#",
     urlOfImage: "छवि का URL:",
-    urlOfLink: "लिंक का URL:",
+    urlOfLink: "वेब URL या किसी स्थानीय फ़ाइल या फ़ोल्डर का पथ दर्ज करें:",
     onlyImageFilesSupported: "केवल छवि फ़ाइलें समर्थित हैं। समर्थित फ़ाइल प्रारूप हैं: $|00|$।",
     bold: "बोल्ड",
     italic: "इटैलिक",

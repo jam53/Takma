@@ -242,7 +242,7 @@ const bn: Translation = {
     processingImage: "ছবি প্রক্রিয়া করা হচ্ছে #images_names#",
     processedImage: "ছবি প্রক্রিয়া সম্পন্ন হয়েছে #image_name#",
     urlOfImage: "ছবির URL:",
-    urlOfLink: "লিংকের URL:",
+    urlOfLink: "একটি ওয়েব URL অথবা স্থানীয় ফাইল বা ফোল্ডারের পাথ লিখুন:",
     onlyImageFilesSupported: "শুধুমাত্র ছবির ফাইল সমর্থিত। সমর্থিত ফাইল ফরম্যাটগুলো হলো: $|00|$।",
     bold: "বোল্ড",
     italic: "ইটালিক",

@@ -242,7 +242,7 @@ const lt: Translation = {
     processingImage: "Apdorojamas paveikslėlis #images_names#",
     processedImage: "Apdorotas paveikslėlis #image_name#",
     urlOfImage: "Paveikslėlio URL:",
-    urlOfLink: "Nuorodos URL:",
+    urlOfLink: "Įveskite žiniatinklio adresą (URL) arba vietinio failo ar aplanko kelią:",
     onlyImageFilesSupported: "Palaikomi tik paveikslėlių failai. Palaikomi failų formatai: $|00|$.",
     bold: "Paryškintas",
     italic: "Pasvirasis",

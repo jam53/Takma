@@ -242,7 +242,7 @@ const lv: Translation = {
     processingImage: "Apstrādā attēlu #images_names#",
     processedImage: "Apstrādāts attēls #image_name#",
     urlOfImage: "Attēla URL:",
-    urlOfLink: "Saites URL:",
+    urlOfLink: "Ievadiet tīmekļa adresi (URL) vai lokālā faila vai mapes ceļu:",
     onlyImageFilesSupported: "Tiek atbalstīti tikai attēlu faili. Atbalstītie failu formāti ir: $|00|$.",
     bold: "Treknraksts",
     italic: "Slīpraksts",

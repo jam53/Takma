@@ -242,7 +242,7 @@ const zhCN: Translation = {
     processingImage: "正在处理图片 #images_names#",
     processedImage: "已处理图片 #image_name#",
     urlOfImage: "图片 URL：",
-    urlOfLink: "链接 URL：",
+    urlOfLink: "输入网址（URL）或本地文件/文件夹路径：",
     onlyImageFilesSupported: "仅支持图片文件。支持的文件格式：$|00|$。",
     bold: "粗体",
     italic: "斜体",

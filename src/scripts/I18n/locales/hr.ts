@@ -242,7 +242,7 @@ const hr: Translation = {
     processingImage: "Obrada slike #images_names#",
     processedImage: "Obrađena slika #image_name#",
     urlOfImage: "URL slike:",
-    urlOfLink: "URL poveznice:",
+    urlOfLink: "Unesite web-adresu (URL) ili putanju do lokalne datoteke ili mape:",
     onlyImageFilesSupported: "Podržane su samo slikovne datoteke. Podržani formati datoteka su: $|00|$.",
     bold: "Podebljano",
     italic: "Kurziv",

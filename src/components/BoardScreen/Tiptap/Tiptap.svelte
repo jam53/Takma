@@ -604,6 +604,154 @@
             .sort((a, b) => b.score - a.score)
             .map(entry => entry.cmd);
     }
+
+    /**
+     * Returns true when a link `href` points to a local file, folder, or Takma save-directory
+     * attachment rather than a web or external-scheme URL.
+     *
+     * Matches:
+     * - Windows drive paths (`C:\...`, `C:/...`)
+     * - UNC network paths (`\\server\share\...`, `//server/share/...`)
+     * - Unix/macOS absolute paths (`/home/...`, `/Users/...`)
+     * - Dot-relative paths (`./Takma/Files/...`, `.\Takma\Files\...`, `../...`)
+     * - `file://` URIs (`file:///C:/...`, `file:///home/...`)
+     */
+    function isLocalFileHref(rawHref: string | null | undefined): boolean {
+        if (!rawHref) {
+            return false;
+        }
+        const href = rawHref.trim();
+        if (!href) {
+            return false;
+        }
+        return (
+            /^file:\/\//i.test(href) ||
+            /^[a-zA-Z]:[\\/]/.test(href) ||
+            /^(?:\\\\[^\\]+\\|\/\/[^/]+\/)/.test(href) ||
+            /^\/(?!\/)/.test(href) ||
+            /^\.\.?[\\/]/.test(href)
+        );
+    }
+
+    /**
+     * Normalizes user-entered link targets from the `Ctrl+K` / "Set Link" prompt.
+     * Strips surrounding quotes (Windows Explorer's "Copy as path" wraps paths in `"..."`)
+     * and converts backslashes to forward slashes on local paths so CommonMark does not
+     * treat `\` before punctuation (e.g. `\_`, `\\`, `\(`) as escape sequences.
+     */
+    function normalizeLinkInput(rawInput: string): string {
+        let cleaned = rawInput.trim();
+        if (
+            (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+            (cleaned.startsWith("'") && cleaned.endsWith("'"))
+        ) {
+            const unwrapped = cleaned.slice(1, -1).trim();
+            if (isLocalFileHref(unwrapped)) {
+                cleaned = unwrapped;
+            }
+        }
+        if (isLocalFileHref(cleaned) && !/^file:\/\//i.test(cleaned)) {
+            cleaned = cleaned.replace(/\\/g, "/");
+        }
+        return cleaned;
+    }
+
+    function hasUnbalancedParens(value: string): boolean {
+        let depth = 0;
+        for (let i = 0; i < value.length; i++) {
+            if (value[i] === '(') {
+                depth++;
+            } else if (value[i] === ')') {
+                depth--;
+                if (depth < 0) {
+                    return true;
+                }
+            }
+        }
+        return depth !== 0;
+    }
+
+    /**
+     * Formats a Markdown link destination using CommonMark `<...>` angle brackets whenever
+     * the destination contains whitespace, angle brackets, or unbalanced parentheses.
+     * Without `<...>`, Marked fails to parse links like `[doc](C:/Program Files/file.pdf)`.
+     */
+    function formatMarkdownLinkDestination(href: string): string {
+        if (/[\s<>]/.test(href) || hasUnbalancedParens(href)) {
+            const escaped = href.replace(/</g, "%3C").replace(/>/g, "%3E");
+            return `<${escaped}>`;
+        }
+        return href;
+    }
+
+    function safeDecodeUriComponent(value: string): string {
+        try {
+            return decodeURIComponent(value);
+        } catch {
+            return value;
+        }
+    }
+
+    /**
+     * Normalizes local file/folder Markdown links (`[label](path)`) before feeding raw Markdown
+     * into Marked/Tiptap. Converts Windows backslashes to forward slashes (since CommonMark eats
+     * `\` before punctuation even inside `<...>`) and wraps destinations containing spaces or
+     * unbalanced parentheses in `<...>`.
+     *
+     * Skips fenced code blocks and inline code spans so literal example paths inside code are
+     * never altered.
+     */
+    function normalizeLocalMarkdownLinks(markdownContent: string): string {
+        // Match fenced code blocks (``` or ~~~) and inline code spans (`...`) to leave them untouched.
+        const codeSegmentRegex = /(?:^|\r?\n)[ \t]*(`{3,}|~{3,})[^\r\n]*(?:\r?\n[\s\S]*?)?\r?\n[ \t]*\1[ \t]*(?=\r?\n|$)|(`+)(?!`)[\s\S]*?\2/g;
+
+        // Match non-image Markdown links `[label](<dest> "title")` or `[label](dest "title")`.
+        // - `(?<!!)` skips `![alt](img)` image links.
+        // - Supports one level of balanced nested parentheses inside unbracketed paths (e.g. `file (1).pdf`).
+        const markdownLinkRegex = /(?<!!)\[((?:[^\[\]\\]|\\.)*)\]\((?:<([^>\r\n]+)>(\s+"[^"\r\n]*")?|((?:[^()\r\n]|\([^()\r\n]*\))+?))\)/g;
+
+        const transformPlainText = (segment: string): string =>
+            segment.replace(markdownLinkRegex, (match, label: string, angleDest?: string, angleTitle?: string, bareDest?: string) => {
+                let rawDest = angleDest ?? bareDest ?? "";
+                let titlePart = angleTitle ?? "";
+
+                if (!angleDest && rawDest) {
+                    const titleMatch = rawDest.match(/^(.+?)\s+("[^"\r\n]*")$/);
+                    if (titleMatch) {
+                        rawDest = titleMatch[1];
+                        titlePart = " " + titleMatch[2];
+                    }
+                }
+
+                const trimmedDest = rawDest.trim();
+                if (!isLocalFileHref(trimmedDest)) {
+                    return match;
+                }
+
+                const normalizedDest = /^file:\/\//i.test(trimmedDest)
+                    ? trimmedDest
+                    : trimmedDest.replace(/\\/g, "/");
+
+                const formattedDest = formatMarkdownLinkDestination(normalizedDest);
+                return `[${label}](${formattedDest}${titlePart})`;
+            });
+
+        let result = "";
+        let lastIndex = 0;
+        let codeMatch: RegExpExecArray | null;
+        while ((codeMatch = codeSegmentRegex.exec(markdownContent)) !== null) {
+            if (codeMatch.index > lastIndex) {
+                result += transformPlainText(markdownContent.slice(lastIndex, codeMatch.index));
+            }
+            result += codeMatch[0];
+            lastIndex = codeMatch.index + codeMatch[0].length;
+        }
+        if (lastIndex < markdownContent.length) {
+            result += transformPlainText(markdownContent.slice(lastIndex));
+        }
+
+        return result;
+    }
 </script>
 
 <script lang="ts">
@@ -626,7 +774,11 @@
         saveFileToSaveDirectory
     } from "../../../scripts/TakmaDataFolderIO";
     import {Placeholder} from "@tiptap/extension-placeholder";
-    import {openUrl} from "@tauri-apps/plugin-opener";
+    import {openPath, openUrl} from "@tauri-apps/plugin-opener";
+    import {exists} from "@tauri-apps/plugin-fs";
+    import {join} from "@tauri-apps/api/path";
+    import {warn} from "@tauri-apps/plugin-log";
+    import {toast} from "svelte-sonner";
     import TextEditorActionButtons from "./TextEditorActionButtons.svelte";
     import {Markdown} from "@tiptap/markdown";
     import {DetailsContent, DetailsSummary} from "@tiptap/extension-details";
@@ -818,12 +970,14 @@
                 handleClickOn(view, pos, node, nodePos, event, direct) {
                     const targetElement = event.target as HTMLElement;
 
-                    // Handle LMB clicks on regular http/https links using Tauri's `openUrl()` to ensure it opens in the user's default browser rather than in a new Tauri window
-                    if(event.button === 0 && targetElement.closest("a")?.hasAttribute('href'))
-                    {
+                    // Handle LMB clicks on links via Tauri's opener plugin (`openPath` for local files/folders/attachments,
+                    // `openUrl` for web/external URLs) so they open in the system default app instead of a new Tauri window.
+                    const anchor = targetElement.closest("a");
+                    const href = anchor?.getAttribute('href');
+                    if (event.button === 0 && href) {
                         event.preventDefault();
                         event.stopPropagation();
-                        openUrl(targetElement.closest("a")!.getAttribute('href')!);
+                        void openLinkHref(href);
                         return true; // Signals that the "click" was handled
                     }
 
@@ -878,8 +1032,11 @@
                 TableCell,
                 TakmaLinkExtensionSvelte,
                 Link.configure({
-                    openOnClick: true, // Opens link when clicking in editor
+                    // Link clicks are handled in `editorProps.handleClickOn` via `@tauri-apps/plugin-opener`;
+                    // disabling Tiptap's built-in handler prevents its `window.open()` fallback in the webview.
+                    openOnClick: false,
                     autolink: true, // If enabled, adds links as you type
+                    isAllowedUri: (url, ctx) => ctx.defaultValidate(url) || isLocalFileHref(url),
                     shouldAutoLink: (url) => {
                         // List of extensions which shouldn't be auto linked.
                         // We do not want these extensions to be auto linked, despite them being valid TLDs, as they
@@ -903,6 +1060,13 @@
                     },
                     renderHTML({HTMLAttributes}) {
                         return ['a', {...HTMLAttributes, title: HTMLAttributes.href}]
+                    },
+                    renderMarkdown(node: any, h: any) {
+                        const href = node.attrs?.href ?? "";
+                        const title = node.attrs?.title ?? "";
+                        const text = h.renderChildren(node);
+                        const destination = formatMarkdownLinkDestination(href);
+                        return title ? `[${text}](${destination} "${title}")` : `[${text}](${destination})`;
                     },
                 }),
                 BoldExtension,
@@ -1093,14 +1257,107 @@
             return;
         }
 
+        const normalizedUrl = normalizeLinkInput(url);
+
         // If the user cleared the input i.e. wants to remove the link
-        if (url === "")
+        if (normalizedUrl === "")
         {
             editor?.chain().focus().extendMarkRange('link').unsetLink().run();
             return;
         }
 
-        editor?.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+        editor?.chain().focus().extendMarkRange('link').setLink({ href: normalizedUrl }).run();
+    }
+
+    /**
+     * Resolves a local link `href` into 1–2 candidate OS filesystem paths (percent-decoded first,
+     * falling back to the raw string in case a filename literally contains `%20`).
+     */
+    async function resolveLocalPathCandidates(href: string): Promise<string[]> {
+        const saveDir = SaveLoadManager.getSaveDirectoryPath();
+        const isWindows = /^[a-zA-Z]:[\\/]|^\\\\/.test(saveDir);
+        const toOsSeparators = (p: string) => isWindows ? p.replace(/\//g, "\\") : p;
+
+        if (/^file:\/\//i.test(href)) {
+            let pathPart = href.replace(/^file:\/\//i, "");
+            if (/^localhost\//i.test(pathPart)) {
+                pathPart = pathPart.slice("localhost".length);
+            }
+            if (/^\/[a-zA-Z]:[\\/]/.test(pathPart)) {
+                // Standard Windows file URI: `file:///C:/Users/...` -> `C:/Users/...`
+                pathPart = pathPart.slice(1);
+            } else if (!pathPart.startsWith("/")) {
+                // UNC file URI: `file://server/share/...` -> `//server/share/...`
+                pathPart = "//" + pathPart;
+            }
+            const decoded = toOsSeparators(safeDecodeUriComponent(pathPart));
+            const raw = toOsSeparators(pathPart);
+            return decoded !== raw ? [decoded, raw] : [decoded];
+        }
+
+        if (/^\.\.?[\\/]/.test(href)) {
+            const decoded = await join(saveDir, safeDecodeUriComponent(href));
+            const raw = await join(saveDir, href);
+            return decoded !== raw ? [decoded, raw] : [decoded];
+        }
+
+        const decoded = toOsSeparators(safeDecodeUriComponent(href));
+        const raw = toOsSeparators(href);
+        return decoded !== raw ? [decoded, raw] : [decoded];
+    }
+
+    /**
+     * Opens a clicked link from the description: local files, folders, and relative Takma
+     * attachment paths open via `openPath()`; external URLs open via `openUrl()`.
+     */
+    async function openLinkHref(rawHref: string): Promise<void> {
+        const href = rawHref.trim();
+        if (!href) {
+            return;
+        }
+
+        if (isLocalFileHref(href)) {
+            try {
+                const candidates = await resolveLocalPathCandidates(href);
+                let targetPath: string | null = null;
+                let sawUncertainCheck = false;
+
+                for (const candidate of candidates) {
+                    try {
+                        if (await exists(candidate)) {
+                            targetPath = candidate;
+                            break;
+                        }
+                    } catch {
+                        // Some UNC shares or restricted parent paths can fail `exists()` even when
+                        // the OS shell can still open them; fall back to trying `openPath()`.
+                        sawUncertainCheck = true;
+                    }
+                }
+
+                if (!targetPath) {
+                    if (sawUncertainCheck && candidates.length > 0) {
+                        targetPath = candidates[0];
+                    } else {
+                        await warn(`Linked local path does not exist: "${candidates[0] ?? href}"`);
+                        toast.error(I18n.t("fileNoLongerExists"));
+                        return;
+                    }
+                }
+
+                await openPath(targetPath);
+            } catch (err) {
+                await warn(`Failed to open local link "${href}": ${err}`);
+                toast.error(I18n.t("fileNoLongerExists"));
+            }
+            return;
+        }
+
+        try {
+            await openUrl(href);
+        } catch (err) {
+            await warn(`Failed to open URL "${href}": ${err}`);
+        }
     }
 
     /**
@@ -1183,6 +1440,7 @@
         markdownContent = ensureBlockWrapperForImages(markdownContent);
         markdownContent = markdownDetailsSummaryToTiptapSyntax(markdownContent);
         markdownContent = normalizeSpacesInImagePaths(markdownContent);
+        markdownContent = normalizeLocalMarkdownLinks(markdownContent);
 
         return markdownContent;
     }
@@ -1353,6 +1611,9 @@ ${contentText}
      */
     function normalizeSpacesInImagePaths(markdownContent: string): string {
         return markdownContent.replaceAll(SaveLoadManager.getData().markdownImageLinkRegex, (match, imgSrc) => {
+            if (!/^(https?:\/\/|data:)/i.test(imgSrc)) {
+                return match.replace(imgSrc, imgSrc.replace(/\\/g, "/").replace(/\s/g, "%20"));
+            }
             return match.replace(imgSrc, imgSrc.replace(/\s/g, "%20"));
         });
     }

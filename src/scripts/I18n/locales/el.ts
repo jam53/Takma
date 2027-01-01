@@ -242,7 +242,7 @@ const el: Translation = {
     processingImage: "Επεξεργασία εικόνας #images_names#",
     processedImage: "Ολοκληρώθηκε η επεξεργασία της εικόνας #image_name#",
     urlOfImage: "URL της εικόνας:",
-    urlOfLink: "URL του συνδέσμου:",
+    urlOfLink: "Εισαγάγετε μια διεύθυνση ιστού (URL) ή τη διαδρομή ενός τοπικού αρχείου ή φακέλου:",
     onlyImageFilesSupported: "Υποστηρίζονται μόνο αρχεία εικόνας. Οι υποστηριζόμενες μορφές αρχείων είναι: $|00|$.",
     bold: "Έντονα",
     italic: "Πλάγια",
