@@ -1,7 +1,7 @@
 <script lang="ts">
     import {blur, fade, scale, slide} from "svelte/transition";
     import {cubicOut} from "svelte/easing";
-    import {mount, onDestroy} from "svelte";
+    import {mount, onDestroy, tick, untrack} from "svelte";
     import {invalidateLabels, selectedBoardId, selectedCardId} from "../../scripts/Stores.svelte.js";
     import {SaveLoadManager} from "../../scripts/SaveLoad/SaveLoadManager";
     import {type Card, type Label, type List, openReadOnlyWindow} from "../../scripts/Board";
@@ -95,24 +95,91 @@
     });
 
     let showPlainTextEditor: boolean = $state(false); // Used to define if the rendered Markdown editor should be displayed or the plain text editor for the card's description
+    let prevShowPlainTextEditor = false;
+    let titleTextarea: HTMLTextAreaElement | null = $state(null);
+    let tiptapComponent: TipTap | null = $state(null);
 
     $effect(() =>
     {
-        if (!showPlainTextEditor)
+        const isPlainText = showPlainTextEditor;
+        // Only re-focus the overlay when explicitly leaving the plain-text editor (`true -> false`),
+        // so initial mount doesn't steal focus from auto-focused empty descriptions/titles.
+        if (prevShowPlainTextEditor && !isPlainText)
         {
             focusOnCardDetailsFunction(); //If we don't focus on this component, we won't be able to listen to the on:keydown events such as ESC and Ctrl + W which are used to close this component/card details popup
         }
+        prevShowPlainTextEditor = isPlainText;
     });
 
-    // Focus on this component when the value of `selectedCardId` changes to a value that isn't empty. This ensures that when the user clicked on a Takma link in the description of a card and thus opened another card, we can still listen to keyboard events to detect shortcuts like ESC and CTRL + W to close the card.
-    // Should we not do this, this component would no longer be focussed after the user clicked on a Takma link causing the ESC and CTRL + W shortcuts to not register
-    $effect(() => {
-        if (selectedCardId.value !== "")
+    /**
+     * Decides where initial focus should land when a card opens:
+     * - If the card body is completely empty (no description, checklists, or attachments) and
+     *   onboarding isn't active, jump straight into typing (description if titled, title if untitled).
+     * - Otherwise focus the overlay container so reading/scrolling and Esc / Ctrl+W shortcuts work immediately.
+     */
+    function getInitialFocusTarget(openedCard: Card | null): "description" | "title" | "overlay"
+    {
+        if (!openedCard || !SaveLoadManager.getData().onboardingCompleted || showPlainTextEditor)
         {
-            info("Opening card: " + selectedCardId.value);
-            focusOnCardDetailsFunction();
+            return "overlay";
         }
-    })
+
+        const hasDescription = openedCard.description.trim().length > 0;
+        const hasChecklists = openedCard.checklists.length > 0;
+        const hasAttachments = openedCard.attachments.length > 0;
+        if (hasDescription || hasChecklists || hasAttachments)
+        {
+            return "overlay";
+        }
+
+        return openedCard.title.trim().length === 0 ? "title" : "description";
+    }
+
+    // Focus on this component (or directly into the empty description/title) when `selectedCardId` changes
+    // to a non-empty value. Waiting a `tick()` ensures `{#if card}` / `{#key card.id}` has mounted the new
+    // `<TipTap>` and overlay elements — including when navigating between cards via a Takma link, where
+    // otherwise focus would be lost and ESC / Ctrl + W shortcuts wouldn't register.
+    $effect(() => {
+        const openedCardId = selectedCardId.value;
+        if (openedCardId === "")
+        {
+            return;
+        }
+
+        info("Opening card: " + openedCardId);
+        const openedCard = untrack(() => SaveLoadManager.getData().getCard(selectedBoardId.value, openedCardId));
+        const focusTarget = untrack(() => getInitialFocusTarget(openedCard));
+
+        void tick().then(() => {
+            if (selectedCardId.value !== openedCardId)
+            {
+                return;
+            }
+
+            if (focusTarget === "description")
+            {
+                if (!tiptapComponent?.focusEditor())
+                {
+                    focusOnCardDetailsFunction();
+                }
+            }
+            else if (focusTarget === "title")
+            {
+                if (titleTextarea)
+                {
+                    titleTextarea.focus({ preventScroll: true });
+                }
+                else
+                {
+                    focusOnCardDetailsFunction();
+                }
+            }
+            else
+            {
+                focusOnCardDetailsFunction();
+            }
+        });
+    });
 
 
     function handleKeyDown(e: KeyboardEvent)
@@ -511,6 +578,7 @@
                 <div in:fade={{duration: 150}}>
                     <div class="titleDiv">
                 <textarea
+                        bind:this={titleTextarea}
                         bind:value={() => card.title, (newTitle) => card.title = newTitle}
                         placeholder={I18n.t("enterACardTitle")}
                         spellcheck="false"
@@ -566,6 +634,7 @@
                                 -->
                                 <div class="markdown-body">
                                     <TipTap
+                                            bind:this={tiptapComponent}
                                             bind:cardDescription={card.description}
                                             switchToPlainTextEditor={() => showPlainTextEditor = true}
                                             {sanitizeMarkdownImageFilePath}

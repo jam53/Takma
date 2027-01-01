@@ -1185,6 +1185,20 @@
     });
 
     /**
+     * Focuses the editor without scrolling its container, used when auto-focusing an empty
+     * card description as the CardDetails popup opens.
+     */
+    export function focusEditor(): boolean
+    {
+        if (!editor || editor.isDestroyed || !editable)
+        {
+            return false;
+        }
+        editor.commands.focus('end', { scrollIntoView: false });
+        return true;
+    }
+
+    /**
      * This function solves the problem where custom "takma://" links aren't recognized as links when the editor is initially loaded. Causing them to be displayed as a plain text string, rather than being displayed as the TakmaLink.svelte component. We solve this by parsing any Takma links and wrapping them with angle brackets, which will allow Tiptap's Markdown processor to recognize the Takma links as actual links.
       */
     function parseTakmaLinks(markdownContent: string): string
