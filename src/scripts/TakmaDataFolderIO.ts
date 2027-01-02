@@ -31,13 +31,17 @@ export async function saveFilePathToSaveDirectory(pathToFile: string, boardID: s
  */
 export async function saveAbsoluteFilePathToSaveDirectory(pathToFile: string, boardID: string, filename?: string): Promise<string>
 {
-    filename = crypto.randomUUID() + (filename ?? pathToFile.getFilename()); //We add a random UUID, to avoid overwriting files with the same name
-    const relativeSavePath = "." + await join("/", SaveLoadManager.getBoardFilesDirectory(), boardID, filename);
+    const rawFilename = crypto.randomUUID() + (filename ?? pathToFile.getFilename()); //We add a random UUID, to avoid overwriting files with the same name
+    const destinationDir = await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), boardID);
+    // Trim before constructing `relativeSavePath` so the path stored in `Takma.json` always matches
+    // the actual filename written to disk (previously trimming only ran inside `saveAbsoluteFilePathToDisk`).
+    const trimmedFilename = trimLongFilename(rawFilename, destinationDir);
+    const relativeSavePath = "." + await join("/", SaveLoadManager.getBoardFilesDirectory(), boardID, trimmedFilename);
 
     await saveAbsoluteFilePathToDisk(
         pathToFile,
-        relativeSavePath.getFilename(),
-        await join(SaveLoadManager.getSaveDirectoryPath(), relativeSavePath.getDirectoryPath())
+        trimmedFilename,
+        destinationDir
     );
 
     return relativeSavePath;
@@ -86,8 +90,9 @@ export async function saveAbsoluteFilePathToTempFile(pathToFile: string, filenam
  * @returns A promise that resolves to the absolute path of the saved file in the temp folder.
  */
 export async function saveArrayBufferToTempFile(arrayBuffer: ArrayBuffer, filename?: string): Promise<string> {
-    filename = crypto.randomUUID() + (filename ?? ".bin");
-    const absoluteSavePath = await join(await SaveLoadManager.getTempDirectoryPath(), filename);
+    const tempDir = await SaveLoadManager.getTempDirectoryPath();
+    const trimmedFilename = trimLongFilename(crypto.randomUUID() + (filename ?? ".bin"), tempDir);
+    const absoluteSavePath = await join(tempDir, trimmedFilename);
 
     debug(`Writing ${arrayBuffer.byteLength} bytes to "${absoluteSavePath}"`);
 
@@ -107,7 +112,7 @@ export async function saveArrayBufferToTempFile(arrayBuffer: ArrayBuffer, filena
  */
 async function saveAbsoluteFilePathToDisk(pathToFile: string, filename: string, savePath: string): Promise<string>
 {
-    savePath = await join(savePath, trimLongFilename(filename));
+    savePath = await join(savePath, trimLongFilename(filename, savePath));
     debug(`Copying "${pathToFile}" to "${savePath}"`);
 
     await mkdir(savePath.getDirectoryPath(), {recursive: true});
@@ -152,10 +157,11 @@ export async function saveFileToSaveDirectory(file: File, boardID: string): Prom
  */
 async function saveArrayBufferToSaveDirectory(uint8Array: Uint8Array, filename: string, boardID: string): Promise<string>
 {
-    filename = trimLongFilename(filename);
+    const destinationDir = await join(SaveLoadManager.getSaveDirectoryPath(), SaveLoadManager.getBoardFilesDirectory(), boardID);
+    const trimmedFilename = trimLongFilename(filename, destinationDir);
 
-    const relativeSavePath = "." + await join("/", SaveLoadManager.getBoardFilesDirectory(), boardID, filename);
-    const absoluteSavePath = await join(SaveLoadManager.getSaveDirectoryPath(), relativeSavePath);
+    const relativeSavePath = "." + await join("/", SaveLoadManager.getBoardFilesDirectory(), boardID, trimmedFilename);
+    const absoluteSavePath = await join(destinationDir, trimmedFilename);
     debug(`Writing ${uint8Array.byteLength} bytes to "${absoluteSavePath}"`);
 
     await mkdir(absoluteSavePath.getDirectoryPath(), {recursive: true});
@@ -178,26 +184,48 @@ export async function removeFileFromSaveDirectory(pathToFile: string)
 }
 
 /**
- * Windows limits the length of a filename to 255 characters. Given a filename, this functions returns the same filename if it's shorter than or equal to 255 characters. Otherwise it returns the substring of the first 255 - (length file extension) characters of the filename + the file extension
+ * Trims a filename so it stays within both the 255-character filesystem filename limit and
+ * Windows' 260-character `MAX_PATH` limit when `directoryPath` is known, while preserving
+ * the 36-character UUID prefix and file extension.
+ *
+ * @param filename - The target filename (typically `<36-char-uuid><originalName>`).
+ * @param directoryPath - Optional absolute destination directory path used to enforce the full-path cap.
  */
-function trimLongFilename(filename: string): string
+function trimLongFilename(filename: string, directoryPath?: string): string
 {
     const maxFilenameLength = 255;
+    // Classic Win32 apps (e.g. Notepad) and ShellExecute fail with "The system cannot find the
+    // path specified" when a file's full path exceeds 259 chars (MAX_PATH = 260 incl. NUL).
+    // Capping at 255 chars leaves a small margin and keeps synced save folders openable on Windows.
+    const maxFullPathLength = 255;
+    // Keep at least the 36-char UUID prefix plus 1 character of the original name so
+    // `Attachments.svelte`'s `substring(36)` never slices into the UUID on deep save directories.
+    const minPreservedPrefixLength = 37;
 
-    if (filename.length >= maxFilenameLength && filename.indexOf('.') !== -1)
+    let effectiveMaxLength = maxFilenameLength;
+    if (directoryPath)
     {
-        let fileExtension = "." + filename.getFileExtension();
+        const normalizedDir = directoryPath.replace(/[\\/]+$/, "");
+        const maxFilenameForPath = maxFullPathLength - normalizedDir.length - 1; // -1 for path separator
+        effectiveMaxLength = Math.min(maxFilenameLength, maxFilenameForPath);
+    }
 
-        return filename.substring(0, maxFilenameLength - fileExtension.length) + fileExtension;
-    }
-    else if (filename.length >= maxFilenameLength && filename.indexOf('.') === -1)
-    {
-        return filename.substring(0, maxFilenameLength);
-    }
-    else
+    const rawExt = filename.getFileExtension();
+    // Ignore absurdly long post-dot suffixes so a filename like `a.verylongtext...` still trims cleanly.
+    const fileExtension = rawExt && rawExt.length <= 20 ? "." + rawExt : "";
+    const targetMaxLength = Math.max(minPreservedPrefixLength + fileExtension.length, effectiveMaxLength);
+
+    if (filename.length <= targetMaxLength)
     {
         return filename;
     }
+
+    if (fileExtension)
+    {
+        return filename.substring(0, targetMaxLength - fileExtension.length) + fileExtension;
+    }
+
+    return filename.substring(0, targetMaxLength);
 }
 
 /**
