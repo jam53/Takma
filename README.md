@@ -8,11 +8,13 @@ Drawing inspiration from the renowned Trello platform, Takma offers a sleek and 
 ## Downloading Takma
 Takma can be downloaded using [The Jam54 Launcher](https://jam54.com/download.html) or directly from the [GitHub releases page](https://github.com/jam53/Takma/releases/latest).
 
-## Takma Web Preview
+## Demo & Web Preview
 
-If you're unable to install Takma on your device but still want to view your existing save files, you can use the [Takma Web Preview](https://takma.jam54.com). This allows you to preview your save files from anywhere using a web browser. Please note that this version is for viewing only — you won't be able to create, edit, or interact with boards beyond their basic display. Attachments and images within your save files are not supported in this preview.
+Want to try Takma before installing? You can explore the [interactive demo](https://takma.jam54.com/demo) directly in your browser with sample boards, no installation required.
 
-For the complete experience, including full functionality, download the aforementioned desktop version.
+If you are unable to install Takma on your device (such as on mobile or another computer) and want to view your existing save files, you can open the [Takma Web Preview](https://takma.jam54.com) from anywhere in a web browser. You can also optionally install it as a Progressive Web App (PWA), and it caches both the app and your last loaded `Takma.json` save file locally so you can browse your boards even without an internet connection. While you can freely interact with boards and cards in the browser, changes are temporary and are not saved back to your file, and local attachments or images from your desktop save folder are not supported.
+
+For the complete experience, including full functionality and persistent local storage, download the aforementioned desktop version.
 
 
 ## Documentation
