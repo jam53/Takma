@@ -1,7 +1,7 @@
 {
   "name": "Takma Web Preview",
   "short_name": "Takma",
-  "description": "Offline-capable web preview and interactive live demo of Takma.",
+  "description": "Offline-capable web preview and interactive demo of Takma.",
   "icons": [
     {
       "src": "/icons/32x32.png",

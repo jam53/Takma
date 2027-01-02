@@ -471,7 +471,7 @@ const lt: Translation = {
     continueFromLastSaveFile: "Tęsti nuo paskutinio failo",
     continueFromLastSaveFileDescription: "Vėl atidarykite „$|00|$“ neprisijungę iš vietinės naršyklės talpyklos.",
     lastLoadedOn: "Išsaugota talpykloje: $|00|$",
-    tryLiveDemo: "Išbandyti tiesioginę demo",
+    tryLiveDemo: "Išbandyti demo",
     tryLiveDemoDescription: "Naršykite interaktyvią pavyzdinę darbo erdvę su lentomis, kortelėmis, kalendoriumi, paieška ir statistika.",
     switchSaveFile: "Keisti išsaugojimo failą",
     exitDemo: "Išeiti iš demo",

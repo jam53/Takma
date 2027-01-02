@@ -471,7 +471,7 @@ const fa: Translation = {
     continueFromLastSaveFile: "ادامه از آخرین فایل ذخیره",
     continueFromLastSaveFileDescription: "بازگشایی دوباره «$|00|$» به‌صورت آفلاین از حافظه پنهان محلی مرورگر.",
     lastLoadedOn: "ذخیره‌شده در حافظه پنهان: $|00|$",
-    tryLiveDemo: "تجربه نسخه نمایشی زنده",
+    tryLiveDemo: "تجربه نسخه نمایشی",
     tryLiveDemoDescription: "یک فضای کاری نمونه و تعاملی شامل تابلوها، کارت‌های غنی، تقویم، جستجو و آمار را کاوش کنید.",
     switchSaveFile: "تغییر فایل ذخیره",
     exitDemo: "خروج از نسخه نمایشی",

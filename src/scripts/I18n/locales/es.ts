@@ -462,7 +462,7 @@ const es: Translation = {
     enterURL: "Ingresar URL",
     loadTakmaJsonFromOnlineSource: "Proporciona una URL para cargar el archivo Takma.json desde una fuente en línea.",
     welcomeToTakmaWebPreview: "Bienvenido a la vista previa web de Takma",
-    thisIsALimitedDemo: "Previsualiza tus archivos Takma.json existentes o explora la demostración interactiva en vivo directamente en tu navegador. Los cambios que hagas son temporales en memoria; no sobrescriben tu archivo y los adjuntos o imágenes locales de tu equipo no están disponibles en el navegador.\n\nPara la experiencia completa con guardado local automático, descarga Takma desde $|00|$ o directamente desde $|01|$.",
+    thisIsALimitedDemo: "Previsualiza tus archivos Takma.json existentes o explora la demostración interactiva directamente en tu navegador. Los cambios que hagas son temporales en memoria; no sobrescriben tu archivo y los adjuntos o imágenes locales de tu equipo no están disponibles en el navegador.\n\nPara la experiencia completa con guardado local automático, descarga Takma desde $|00|$ o directamente desde $|01|$.",
     selectFile: "Seleccionar un archivo",
     uploadLocalTakmaJson: "Sube un archivo Takma.json local desde tu dispositivo para ver tus tableros guardados.",
     takmaPWAExplanation: "¡Instala la vista previa web de Takma en tu dispositivo con este botón!\n\nAl instalarla como aplicación, tendrás acceso rápido y sin conexión siempre que lo necesites.",

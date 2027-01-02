@@ -462,7 +462,7 @@ const fr: Translation = {
     enterURL: "Entrer une URL",
     loadTakmaJsonFromOnlineSource: "Fournissez une URL pour charger le fichier Takma.json depuis une source en ligne.",
     welcomeToTakmaWebPreview: "Bienvenue dans l'aperçu web de Takma",
-    thisIsALimitedDemo: "Consultez vos fichiers Takma.json existants ou explorez la démo interactive en direct dans votre navigateur. Toutes vos modifications restent temporaires en mémoire; elles n'écrasent pas votre fichier, et les pièces jointes ou images locales de votre ordinateur ne sont pas disponibles dans le navigateur.\n\nPour profiter de l'expérience complète avec sauvegarde locale automatique, téléchargez Takma via $|00|$ ou directement depuis $|01|$.",
+    thisIsALimitedDemo: "Consultez vos fichiers Takma.json existants ou explorez la démo interactive dans votre navigateur. Toutes vos modifications restent temporaires en mémoire; elles n'écrasent pas votre fichier, et les pièces jointes ou images locales de votre ordinateur ne sont pas disponibles dans le navigateur.\n\nPour profiter de l'expérience complète avec sauvegarde locale automatique, téléchargez Takma via $|00|$ ou directement depuis $|01|$.",
     selectFile: "Sélectionner un fichier",
     uploadLocalTakmaJson: "Importez un fichier Takma.json local depuis votre appareil pour afficher vos tableaux enregistrés.",
     takmaPWAExplanation: "Installez l'aperçu web de Takma sur votre appareil grâce à ce bouton !\n\nEn l'installant comme application, vous profiterez d'un accès rapide et hors ligne à tout moment.",

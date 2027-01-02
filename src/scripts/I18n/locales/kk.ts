@@ -471,7 +471,7 @@ const kk: Translation = {
     continueFromLastSaveFile: "Соңғы файлдан жалғастыру",
     continueFromLastSaveFileDescription: "«$|00|$» файлын браузердің жергілікті кэшінен офлайн қайта ашыңыз.",
     lastLoadedOn: "Кэште сақталған: $|00|$",
-    tryLiveDemo: "Тікелей демоны сынау",
+    tryLiveDemo: "Демоны сынау",
     tryLiveDemoDescription: "Тақталар, бай карталар, күнтізбе, іздеу және статистикасы бар интерактивті үлгі жұмыс кеңістігін зерттеңіз.",
     switchSaveFile: "Файлды ауыстыру",
     exitDemo: "Демодан шығу",

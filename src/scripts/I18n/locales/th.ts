@@ -471,7 +471,7 @@ const th: Translation = {
     continueFromLastSaveFile: "ใช้งานต่อจากไฟล์ล่าสุด",
     continueFromLastSaveFileDescription: "เปิด \"$|00|$\" อีกครั้งแบบออฟไลน์จากแคชในเครื่องของเบราว์เซอร์",
     lastLoadedOn: "บันทึกในแคชเมื่อ $|00|$",
-    tryLiveDemo: "ทดลองเดโมสด",
+    tryLiveDemo: "ทดลองเดโม",
     tryLiveDemoDescription: "สำรวจพื้นที่ทำงานตัวอย่างแบบโต้ตอบพร้อมบอร์ด การ์ดแบบครบครัน ปฏิทิน การค้นหา และสถิติ",
     switchSaveFile: "เปลี่ยนไฟล์บันทึก",
     exitDemo: "ออกจากเดโม",
