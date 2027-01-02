@@ -2,7 +2,7 @@
     "name": "Takma",
     "private": true,
     "version": "1.9.0",
-    "build": 876,
+    "build": 877,
     "type": "module",
     "scripts": {
         "dev": "vite",

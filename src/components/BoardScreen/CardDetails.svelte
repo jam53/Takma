@@ -644,7 +644,7 @@
                         </div>
                     {/if}
                     <CheckLists bind:this={checkListComponent} bind:checklists={card.checklists} {focusOnCardDetailsFunction}/>
-                    <Attachments bind:attachments={card.attachments} addAttachmentFunction={addAttachment} {focusOnCardDetailsFunction} {isCardFullscreen}/>
+                    <Attachments bind:attachments={card.attachments} addAttachmentFunction={addAttachment} {focusOnCardDetailsFunction}/>
                 </div>
                 <div class="cardActionsHolder">
                     <span>

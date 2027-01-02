@@ -89,7 +89,7 @@
     {/if}
 
     <CheckLists checklists={card.checklists} readOnly={true} checklistTitlePlaceholder={checklistMessage} />
-    <Attachments attachments={card.attachments} isCardFullscreen={true} readOnly={true} attachmentsTitle={attachmentsMessage} />
+    <Attachments attachments={card.attachments} readOnly={true} attachmentsTitle={attachmentsMessage} />
 </div>
 
 <style>

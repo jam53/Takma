@@ -16,7 +16,6 @@
         attachments: string[];
         addAttachmentFunction?: Function;
         focusOnCardDetailsFunction?: Function;
-        isCardFullscreen: boolean;
         readOnly?: boolean;
         attachmentsTitle?: string;
     }
@@ -25,7 +24,6 @@
         attachments = $bindable(),
         addAttachmentFunction = () => {},
         focusOnCardDetailsFunction = () => {},
-        isCardFullscreen,
         readOnly = false,
         attachmentsTitle = undefined,
     }: Props = $props();
@@ -159,7 +157,7 @@
                         {attachment.getFileExtension()}
                     {/if}
                 </div>
-                <div class="titleAndActionsHolder {isCardFullscreen ? 'titleAndActionsHolderCardFullscreen' : ''}">
+                <div class="titleAndActionsHolder">
                     <p
                             title={getFilename(attachment)}
                             onclick={() => openWithDefaultApp(attachment)}
@@ -238,10 +236,16 @@
         flex-flow: column;
         gap: 1em;
         padding-top: 0.5em;
+        /* `width: 0; min-width: 100%` (same pattern as `.labels` in CardDetails) keeps long
+           single-line filenames from contributing to the shrink-to-fit `.popup`'s max-content
+           width, while still stretching the attachment rows to fill whatever width the card gets. */
+        width: 0;
+        min-width: 100%;
     }
 
     .attachment {
         display: flex;
+        width: 100%;
         height: 5em;
         gap: 1em;
         transition: 0.3s;
@@ -253,6 +257,7 @@
         overflow: hidden;
         height: 100%;
         width: 7em;
+        flex-shrink: 0;
         border-radius: inherit;
         background-color: var(--border);
         display: flex;
@@ -311,6 +316,8 @@
 
     .titleAndActionsHolder {
         height: 100%;
+        flex: 1;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -318,17 +325,13 @@
 
     .titleAndActionsHolder p {
         text-overflow: ellipsis;
-        width: max(min(calc(100vw - 34em), 26em), 13em);
+        width: 100%;
         overflow: hidden;
         margin: 0;
         font-weight: bold;
         white-space: nowrap;
         cursor: pointer;
         transition: 0.2s;
-    }
-
-    :global(.titleAndActionsHolderCardFullscreen p) {
-        width: calc(100vw - 22em) !important;
     }
 
     .titleAndActionsHolder p:hover {
