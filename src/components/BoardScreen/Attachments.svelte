@@ -259,7 +259,11 @@
         width: 7em;
         flex-shrink: 0;
         border-radius: inherit;
-        background-color: var(--border);
+        /* Only paint the solid/hover background on non-image previews (extension badges & loaders).
+           Painting `--unselected-button` behind an `<img>` bleeds a 1px light fringe through the
+           anti-aliased rounded corners on hover in dark theme (especially once `filter: brightness`
+           promotes the image to its own compositor layer). */
+        background-color: transparent;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -269,15 +273,19 @@
         cursor: pointer;
     }
 
-    .preview:hover {
+    .preview:not(:has(img)) {
+        background-color: var(--border);
+    }
+
+    .preview:not(:has(img)):hover {
         background-color: var(--unselected-button);
     }
 
     .preview img {
-        width: inherit;
+        display: block;
+        width: 100%;
         height: 100%;
         object-fit: cover;
-        border-radius: inherit;
         transition: inherit;
     }
 
